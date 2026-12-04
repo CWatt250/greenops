@@ -160,6 +160,16 @@ export function totalsByType(shapes: MeasuredShape[]): AreaTotals {
   return out;
 }
 
+/** Feet of edging measured with the Line tool: every line shape marked
+ *  "edging", rounded to whole feet. Fence and driveway lines are not edging. */
+export function edgingLineFeet(shapes: MeasuredShape[] | null | undefined): number {
+  let ft = 0;
+  for (const s of shapes ?? []) {
+    if (s.kind === 'line' && s.type === 'edging' && Number.isFinite(s.length_ft)) ft += s.length_ft;
+  }
+  return Math.round(ft);
+}
+
 // TLC pricing defaults (configurable via services.per_sqft_rate)
 export const DEFAULT_MOWING_RATE_PER_SQFT = 0.008;
 // 26 weekly visits in the mowing season (April–October).
