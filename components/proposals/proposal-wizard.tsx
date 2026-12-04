@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/select';
 import { ClientCombobox } from '@/components/clients/client-combobox';
 import { MeasurementBanner } from '@/components/proposals/measurement-banner';
+import { edgingLineFeet, type MeasuredShape } from '@/lib/measurement';
 import { cn, formatCurrency } from '@/lib/utils';
 import { toast } from 'sonner';
 import {
@@ -146,6 +147,8 @@ export function ProposalWizard({
   const [measurementHardscapeSqft, setMeasurementHardscapeSqft] = useState<number>(0);
   const [measurementBedSqft, setMeasurementBedSqft] = useState<number>(0);
   const [measurementOtherSqft, setMeasurementOtherSqft] = useState<number>(0);
+  // Feet of edging drawn with the Line tool on the measurement (0 = none drawn).
+  const [measurementEdgingFt, setMeasurementEdgingFt] = useState<number>(0);
   const [measurementId, setMeasurementId] = useState<string | null>(initialMeasurementId ?? null);
   const measurementAppliedRef = useRef(false);
   const [title, setTitle] = useState('');
@@ -192,13 +195,14 @@ export function ProposalWizard({
       setMeasurementHardscapeSqft(0);
       setMeasurementBedSqft(0);
       setMeasurementOtherSqft(0);
+      setMeasurementEdgingFt(0);
       setMeasurementId(null);
       return;
     }
     let cancelled = false;
     supabase
       .from('property_measurements')
-      .select('id, total_turf_sqft, total_hardscape_sqft, total_bed_sqft, total_other_sqft')
+      .select('id, total_turf_sqft, total_hardscape_sqft, total_bed_sqft, total_other_sqft, shapes')
       .eq('id', measId)
       .maybeSingle()
       .then(({ data }) => {
@@ -208,6 +212,7 @@ export function ProposalWizard({
         setMeasurementHardscapeSqft(Number(data.total_hardscape_sqft ?? 0));
         setMeasurementBedSqft(Number(data.total_bed_sqft ?? 0));
         setMeasurementOtherSqft(Number(data.total_other_sqft ?? 0));
+        setMeasurementEdgingFt(edgingLineFeet(data.shapes as MeasuredShape[] | null));
       });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -249,6 +254,9 @@ export function ProposalWizard({
         total_hardscape_sqft: measurementHardscapeSqft,
         total_bed_sqft: measurementBedSqft,
         total_other_sqft: measurementOtherSqft,
+        // Edging measured with the Line tool sets the Edging quantity; with
+        // none drawn the helper falls back to an estimate from the lawn size.
+        total_line_ft: measurementEdgingFt,
       });
 
       // For each suggestion, find a matching service in the catalog by
