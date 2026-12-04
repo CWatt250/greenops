@@ -96,7 +96,7 @@ repo **Actions secrets** for the optional integrations:
 
 | Secret | Enables |
 |---|---|
-| `ORS_API_KEY` | `routes.spec` VROOM optimization (OpenRouteService) |
+| `ORS_API_KEY` | optional: the hosted VROOM engine for route optimization (the built-in solver answers without it) |
 | `E2E_MAPBOX_TOKEN` | the token-gated `measure` full draw flow |
 
 Without them, `routes.spec` still runs (optimize will surface a backend error if
