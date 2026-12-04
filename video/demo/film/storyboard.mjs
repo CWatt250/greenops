@@ -10,10 +10,24 @@ export const SCENES = [
   ['home', 24, 33],       // real home screen
   ['measure', 33, 72],    // address → satellite → trace → square feet
   ['proposal', 72, 92],   // new customer → proposal lines → price
+  ['accept', 92, 108],    // share link → the customer signs on their phone → accepted
+  ['schedule', 108, 120], // the week board
+  ['records', 120, 128],  // clients, services, templates, forms (four flashes)
+  ['route', 128, 164],    // booked order → Optimize → clean loop → Dispatch
+  ['phone', 164, 198],    // crew phone: today's stops → Get Directions → safety check → clock in → signature → done
+  ['board', 198, 208],    // office dispatch board, live
+  ['money', 208, 222],    // invoices → record a payment → billing + QuickBooks export
+  ['hours', 222, 232],    // timesheets from clock-ins
+  ['chem', 232, 242],     // chemical application log
+  ['profit', 242, 256],   // job costing → profitability → analytics
+  ['portal', 256, 270],   // office inbox + the customer's portal on their phone
+  ['finish', 270, 288],   // finish card with real totals
 ];
 
 // narration: clip key → start (s). Durations come from assets/vo/vo.json.
-export const VO = { '01': 0.35, '02': 7.9, '03': 11.5, '04': 15.6, '05': 19.5, '06': 27.45, '07': 34.0 };
+export const VO = { '01': 0.35, '02': 7.9, '03': 11.5, '04': 15.6, '05': 19.5, '06': 27.45, '07': 34.0,
+  '08': 43.45, '09': 50.9, '10': 60.3, '11': 67.2, '12': 74.2, '13': 79.0, '14': 86.6, '15': 93.1,
+  '16': 97.8, '17': 104.3, '18': 109.0, '19': 113.75, '20': 120.3, '21': 127.3 };
 
 // named moments used by timeline.js and the sound cues
 export const T = {
@@ -32,7 +46,7 @@ export const T = {
   // proposal
   p0: B(72), pType0: 34.55, pTypeStep: 0.075, pSelect: B(76), pCreate: B(77), pFly: 37.2, pRingQty: 37.85, pRingVisit: B(82),
   pReview: B(85), pRingAnnual: B(86.5),
-  end: B(92),
+  end: B(288),
 };
 
 // UI sounds (assets/sfx/<cue>.mp3) on picture events

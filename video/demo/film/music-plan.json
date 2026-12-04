@@ -1,8 +1,42 @@
 {
-  "total": 43.125,
-  "vo_gain": 1.6,
-  "beds": [
-    { "file": "tense-corporate-minimal.wav", "src": 0.8, "in": 0, "out": 7.62, "vol": 0.55, "fade_in": 0.4, "fade_out": 0.25 },
-    { "file": "confident-saas-tech.EXTENDED-64s.wav", "src": 0, "in": 7.5, "out": 43.125, "vol": 0.42, "fade_in": 0.01, "fade_out": 0.6 }
-  ]
+ "total": 135.0,
+ "vo_gain": 1.6,
+ "beds": [
+  {
+   "file": "tense-corporate-minimal.wav",
+   "src": 0.8,
+   "in": 0,
+   "out": 7.62,
+   "vol": 0.55,
+   "fade_in": 0.4,
+   "fade_out": 0.25
+  },
+  {
+   "file": "confident-saas-tech.EXTENDED-64s.wav",
+   "src": 0,
+   "in": 7.5,
+   "out": 67.6,
+   "vol": 0.42,
+   "fade_in": 0.01,
+   "fade_out": 0.12
+  },
+  {
+   "file": "confident-saas-tech.EXTENDED-64s.wav",
+   "src": 0,
+   "in": 67.5,
+   "out": 126.7,
+   "vol": 0.42,
+   "fade_in": 0.02,
+   "fade_out": 0.2
+  },
+  {
+   "file": "bright-techlaunch-finale.wav",
+   "src": 0,
+   "in": 126.5625,
+   "out": 135.0,
+   "vol": 0.5,
+   "fade_in": 0.02,
+   "fade_out": 1.8
+  }
+ ]
 }

@@ -4,12 +4,110 @@
   "lang": "en-gb",
   "note": "One line per beat. George = Kokoro-82M bm_george, speed 0.95, en-gb. Numbers are spelled the way they are said; every number is read from the app on the seeded demo data.",
   "lines": [
-    { "key": "01", "scene": "cold-open", "text": "A measuring wheel. A paper route sheet. And a crew driving back and forth across town." },
-    { "key": "02", "scene": "logo", "text": "This is LawnWatt. Built for T, L, C." },
-    { "key": "03", "scene": "home", "text": "The whole day on one screen. Jobs, crews, and dollars." },
-    { "key": "04", "scene": "measure-search", "text": "To price a property, type the address." },
-    { "key": "05", "scene": "measure-trace", "text": "LawnWatt finds it on satellite. Trace the lawn. Mark the walks and the beds." },
-    { "key": "06", "scene": "measure-total", "text": "Eighty-eight thousand, eight hundred and sixteen square feet. Measured from the office." },
-    { "key": "07", "scene": "proposal", "text": "One click turns it into a proposal. The square footage drops into each line, already priced." }
+    {
+      "key": "01",
+      "scene": "cold-open",
+      "text": "A measuring wheel. A paper route sheet. And a crew driving back and forth across town."
+    },
+    {
+      "key": "02",
+      "scene": "logo",
+      "text": "This is LawnWatt. Built for T, L, C."
+    },
+    {
+      "key": "03",
+      "scene": "home",
+      "text": "The whole day on one screen. Jobs, crews, and dollars."
+    },
+    {
+      "key": "04",
+      "scene": "measure-search",
+      "text": "To price a property, type the address."
+    },
+    {
+      "key": "05",
+      "scene": "measure-trace",
+      "text": "LawnWatt finds it on satellite. Trace the lawn. Mark the walks and the beds."
+    },
+    {
+      "key": "06",
+      "scene": "measure-total",
+      "text": "Eighty-eight thousand, eight hundred and sixteen square feet. Measured from the office."
+    },
+    {
+      "key": "07",
+      "scene": "proposal",
+      "text": "One click turns it into a proposal. The square footage drops into each line, already priced."
+    },
+    {
+      "key": "08",
+      "scene": "accept",
+      "text": "Send it. The customer opens the link, signs with a finger, and it's accepted."
+    },
+    {
+      "key": "09",
+      "scene": "schedule",
+      "text": "The work lands on the schedule. Every crew, every visit, all week."
+    },
+    {
+      "key": "10",
+      "scene": "route-before",
+      "text": "Now the route. Nine stops, in the order they were booked. Two hours and two minutes of driving."
+    },
+    {
+      "key": "11",
+      "scene": "route-after",
+      "text": "Press Optimize. Same nine stops. One hour and nine minutes."
+    },
+    {
+      "key": "12",
+      "scene": "dispatch",
+      "text": "Dispatch, and the route lands on the crew's phone."
+    },
+    {
+      "key": "13",
+      "scene": "crew-list",
+      "text": "Stops in order, with the drive between them. Get Directions tells the office they're on the way."
+    },
+    {
+      "key": "14",
+      "scene": "crew-job",
+      "text": "On site: a safety check, clock in, and a signature when the job is done."
+    },
+    {
+      "key": "15",
+      "scene": "board",
+      "text": "The office watches it happen, live."
+    },
+    {
+      "key": "16",
+      "scene": "money",
+      "text": "Then the money. Invoices, payments, and who still owes."
+    },
+    {
+      "key": "17",
+      "scene": "timesheets",
+      "text": "Hours come straight from the clock-ins, ready for payroll."
+    },
+    {
+      "key": "18",
+      "scene": "chemicals",
+      "text": "Every chemical application is logged, ready for the state."
+    },
+    {
+      "key": "19",
+      "scene": "profit",
+      "text": "And it shows what each job really made. And which clients lose money."
+    },
+    {
+      "key": "20",
+      "scene": "portal",
+      "text": "Customers get their own portal, to see visits, invoices, and message the office."
+    },
+    {
+      "key": "21",
+      "scene": "finish",
+      "text": "LawnWatt. Measure it. Price it. Route it. Run it. By Watt Systems."
+    }
   ]
 }

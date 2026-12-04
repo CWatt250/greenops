@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BEAT, B, SCENES, VO, T, SFX } from './storyboard.mjs';
+import { buildLater } from './scenes2.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const man = JSON.parse(readFileSync(join(HERE, '../capture/screens/manifest.json'), 'utf8'));
@@ -29,7 +30,20 @@ const NUM = {
   annual: man.proposal.totals.text.match(/Annual contract value (\$[\d,.]+)/)[1],
   jobsToday: man.home.stats["Today's jobs"].text.match(/JOBS (\d+)/)[1],
   revenue: man.home.stats['Revenue MTD'].text.match(/\$[\d,.]+/)[0],
+  // route day: the builder's own summary bar, and the crew app's per-stop minutes and miles
+  stops: man.route.after.bar.text.match(/(\d+) stops/)[1],
+  driveBefore: man.route.before.bar.text.match(/stops (.+?) drive/)[1],
+  driveAfter: man.route.after.bar.text.match(/stops (.+?) drive/)[1],
+  minutesBefore: man.route.booked.minutes, milesBefore: man.route.booked.miles,
+  minutesAfter: man.route.crew.minutes, milesAfter: man.route.crew.miles,
 };
+const hm = (m) => `${Math.floor(m / 60)}h ${m % 60}m`;
+// The film must never show an optimizer result the app did not produce, and the crew app's minutes must
+// agree with the builder's bar (the count-down runs between them).
+if (!man.route.optimized) throw new Error('No optimized route in the manifest: run capture/02-route.mjs first.');
+if (hm(NUM.minutesBefore) !== NUM.driveBefore || hm(NUM.minutesAfter) !== NUM.driveAfter) {
+  throw new Error(`Drive times disagree: bar ${NUM.driveBefore} → ${NUM.driveAfter}, crew app ${hm(NUM.minutesBefore)} → ${hm(NUM.minutesAfter)}. Re-run the booked pass and the film pass on the same day.`);
+}
 
 // ── captions: each narration line split at sentence ends, timed by share of characters ──
 const captions = [];
@@ -107,7 +121,7 @@ const logo = clip('logo', 1, `
   <div id="l-line" class="lline"></div>
   <div id="l-sub" class="lsub">BUILT FOR TLC LANDSCAPE MANAGEMENT</div>`);
 
-const hs = man.home.stats;
+
 const home = clip('home', 0, `
   <div class="grid"></div><div class="kicker" id="h-kick">THE HOME SCREEN · TODAY</div><div class="demo">DEMO DATA · MADE-UP CLIENTS AND CREWS</div>
   ${browser('hb', { who: 'OFFICE', shots: ['h01-home'], inner: ring('h-r1') + ring('h-r2') + ring('h-r3') })}`);
@@ -124,10 +138,12 @@ const proposal = clip('proposal', 0, `
     inner: strips('pb', 'ty', man.proposal.typing) + ring('p-r1') + ring('p-r2') + ring('p-r3') + `<div id="p-fly" class="fly">${NUM.turf} sq ft</div>` })}
   <div id="p-big" class="hud right"><small>ANNUAL VALUE</small><div><span id="p-annual">$0</span></div></div>`);
 
+const later = buildLater({ man, clip, browser, K, VP, NUM, vo });
+const ALL_SFX = [...SFX, ...later.SFX];
 const caps = captions.map((c, i) => `<div class="clip cap" id="cap${i}" data-start="${c.t}" data-duration="${c.d}" data-track-index="9"><span>${c.text}</span></div>`).join('\n');
 
 const css = readFileSync(join(HERE, 'film.css'), 'utf8').replaceAll('__VPW__', VP.w).replaceAll('__VPH__', VP.h).replaceAll('__VPL__', VP.left).replaceAll('__VPT__', VP.top).replaceAll('__BAR__', VP.bar);
-const DATA = { K, BEAT, T, man, shapes, NUM, TOTAL, VP };
+const DATA = { K, BEAT, T, man: { home: man.home, measure: man.measure, proposal: man.proposal }, shapes, NUM, TOTAL, VP, OPS: later.OPS, DEV: later.DEV };
 const html = `<!doctype html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=1920, height=1080">
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js" integrity="sha384-sG0Hv1tP1lZCk9KQmrIbY/XNwi+OY84GQqhMscbnsoBFqAz8KNCil1kvfL3Hbbk2" crossorigin="anonymous"></script>
@@ -141,6 +157,7 @@ ${logo}
 ${home}
 ${measure}
 ${proposal}
+${later.html}
 ${caps}
 </div>
 <script>
@@ -151,9 +168,9 @@ ${readFileSync(join(HERE, 'timeline.js'), 'utf8')}
 `;
 writeFileSync(join(HERE, 'index.html'), html);
 mkdirSync(join(HERE, 'build'), { recursive: true });
-writeFileSync(join(HERE, 'build/sfx-cues.json'), JSON.stringify([...SFX].sort((a, b) => a.t - b.t).map((c) => ({ ...c, t: r2(c.t) })), null, 1));
+writeFileSync(join(HERE, 'build/sfx-cues.json'), JSON.stringify([...ALL_SFX].sort((a, b) => a.t - b.t).map((c) => ({ ...c, t: r2(c.t) })), null, 1));
 writeFileSync(join(HERE, 'build/captions.json'), JSON.stringify(captions, null, 1));
 writeFileSync(join(HERE, 'build/vo-cues.json'), JSON.stringify(Object.entries(VO).filter(([k]) => vo[k]).map(([key, t]) => ({ key, t, dur: vo[key].dur })), null, 1));
 writeFileSync(join(HERE, 'build/numbers.json'), JSON.stringify(NUM, null, 1));
-console.log(`index.html ${(html.length / 1024).toFixed(0)} KB · ${TOTAL}s · ${captions.length} captions · ${SFX.length} sound cues`);
+console.log(`index.html ${(html.length / 1024).toFixed(0)} KB · ${TOTAL}s · ${captions.length} captions · ${ALL_SFX.length} sound cues`);
 console.log('numbers from the app:', JSON.stringify(NUM));

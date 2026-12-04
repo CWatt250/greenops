@@ -129,12 +129,50 @@
   tl.to($('p-fly'), { x: to[0] * K, y: to[1] * K, duration: 0.6, ease: 'power3.inOut' }, T.pFly);
   tl.to($('p-fly'), { opacity: 0, scale: 0.6, duration: 0.18, ease: 'power2.in' }, T.pFly + 0.6);
   ring('p-r1', p.qty.rect, T.pRingQty, 1.0);
-  ring('p-r2', { x: p.visit.rect.x - 10, y: p.visit.rect.y - 6, w: p.visit.rect.w + 20, h: p.visit.rect.h + 12 }, T.pRingVisit, 1.2);
   show('pb-s3', T.pReview);
   cam(P, { x: 0, y: 0, w: 1920 }, T.pReview, 0.01); cam(P, { x: 256, y: 60, w: 1664 }, T.pReview + 0.1, 0.9);
   if (p.annual) ring('p-r3', p.annual, T.pRingAnnual, 3);
   tl.fromTo($('p-big'), { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.3, ease: 'power3.out' }, T.pRingAnnual - 0.05);
   count('p-annual', num(NUM.annual), T.pRingAnnual, 1.3, (v) => '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+
+  // ── everything after the proposal is written as a list of steps by build.mjs (DATA.OPS) ──
+  const DEV = DATA.DEV, kd = (d) => DEV[d].k, wd = (d) => DEV[d].w;
+  const FMT = {
+    int: (v) => Math.round(v).toLocaleString('en-US'),
+    money: (v) => '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+    hm: (v) => { const m = Math.round(v); return Math.floor(m / 60) + 'h ' + (m % 60) + 'm'; },
+    mi: (v) => v.toFixed(1),
+  };
+  for (const o of DATA.OPS) {
+    const k = o.dev ? kd(o.dev) : 1;
+    if (o.op === 'show') show(o.id, o.t, o.fade);
+    else if (o.op === 'hide') hide(o.id, o.t, o.fade);
+    else if (o.op === 'cam') {
+      const sc = wd(o.dev) / o.r.w, st = { scale: sc, x: -o.r.x * k * sc, y: -o.r.y * k * sc };
+      if (o.t === null) gsap.set($(o.dev + '-page'), st); else tl.to($(o.dev + '-page'), { ...st, duration: o.d, ease: o.ease || 'power2.inOut' }, o.t);
+    } else if (o.op === 'scroll') tl.to($(o.dev + '-page'), { y: -o.y * k, duration: o.d, ease: o.ease || 'power1.inOut' }, o.t);
+    else if (o.op === 'curOn') { tl.set($(o.dev + '-cur'), { x: o.p[0] * k, y: o.p[1] * k }, o.t); tl.to($(o.dev + '-cur'), { opacity: 1, duration: 0.12, ease: 'none' }, o.t); }
+    else if (o.op === 'curOff') tl.to($(o.dev + '-cur'), { opacity: 0, duration: 0.15, ease: 'none' }, o.t);
+    else if (o.op === 'curTo') tl.to($(o.dev + '-cur'), { x: o.p[0] * k, y: o.p[1] * k, duration: o.d, ease: o.ease || 'power2.inOut' }, o.t - o.d);
+    else if (o.op === 'click') {
+      const [x, y] = o.p, d = o.d || 0.4;
+      tl.to($(o.dev + '-cur'), { x: x * k, y: y * k, duration: d, ease: 'power2.inOut' }, o.t - d);
+      tl.to($(o.dev + '-cur'), { scale: 0.78, duration: 0.06, ease: 'power2.in' }, o.t).to($(o.dev + '-cur'), { scale: 1, duration: 0.16, ease: 'power2.out' }, o.t + 0.07);
+      tl.set($(o.dev + '-rip'), { x: x * k, y: y * k }, o.t);
+      tl.fromTo($(o.dev + '-rip'), { scale: 0.3, opacity: 0.85 }, { scale: 1.9, opacity: 0, duration: 0.5, ease: 'power2.out' }, o.t);
+    } else if (o.op === 'ring') {
+      const p = o.pad;
+      gsap.set($(o.id), { left: o.r.x * k - p, top: o.r.y * k - p, width: o.r.w * k + 2 * p, height: o.r.h * k + 2 * p });
+      tl.fromTo($(o.id), { opacity: 0, scale: 1.12 }, { opacity: 1, scale: 1, duration: 0.28, ease: 'power3.out' }, o.t);
+      if (o.d) tl.to($(o.id), { opacity: 0, duration: 0.2, ease: 'none' }, o.t + o.d);
+    } else if (o.op === 'count') {
+      const v = { v: o.from }, el = $(o.id), f = FMT[o.fmt];
+      tl.to(v, { v: o.to, duration: o.d, ease: 'power2.inOut', onUpdate: () => { el.textContent = f(v.v); } }, o.t);
+    } else if (o.op === 'tw') { if (o.from) tl.fromTo($(o.id), o.from, { ...o.to, duration: o.d, ease: o.ease, immediateRender: false }, o.t); else tl.to($(o.id), { ...o.to, duration: o.d, ease: o.ease }, o.t); }
+    else if (o.op === 'set') { if (o.t === null) gsap.set($(o.id), o.vars); else tl.set($(o.id), o.vars, o.t); }
+    else if (o.op === 'slam') slam($(o.id), o.t, o.from || { x: -50 });
+    else if (o.op === 'dash') tl.fromTo($(o.id), { attr: { 'stroke-dashoffset': 1 } }, { attr: { 'stroke-dashoffset': 0 }, duration: o.d, ease: o.ease || 'none' }, o.t);
+  }
 
   tl.to({}, { duration: 0.01 }, DATA.TOTAL - 0.01);
   window.__timelines = window.__timelines || {};

@@ -56,3 +56,43 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:#000}
 .lword span{display:inline-block}.lword span:nth-child(n+5){color:#9AD46F}
 .lline{position:absolute;left:660px;top:742px;width:600px;height:6px;border-radius:3px;background:#9AD46F;transform-origin:50% 50%}
 .lsub{position:absolute;left:0;top:776px;width:1920px;text-align:center;font-family:"IBM Plex Mono";font-weight:700;font-size:28px;letter-spacing:.24em;color:#F5A623}
+/* ── phone device ── */
+.ph{position:absolute;top:84px;width:418px;height:872px;border-radius:52px;background:#05101f;box-shadow:0 0 0 3px #2b4466,0 40px 90px rgba(0,0,0,.6);z-index:8}
+.ph .vp{position:absolute;left:14px;top:14px;width:390px;height:844px;border-radius:40px;overflow:hidden;background:#F5F5F0}
+.ph .page{position:absolute;left:0;top:0;width:390px;height:844px;transform-origin:0 0}
+.ph .shot{position:absolute;left:0;top:0;width:390px;height:auto;opacity:0}.ph .shot.on{opacity:1}
+.ph .fix{position:absolute;left:0;width:390px;overflow:hidden;opacity:0;z-index:3}
+.ph .fix img{position:absolute;left:0;width:390px;height:auto}
+.ph .cur{width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(245,166,35,.36);border:3px solid #F5A623;filter:none}
+.ph .cur svg{display:none}
+.ph .rip{width:70px;height:70px;margin:-35px 0 0 -35px}
+.ph .ring{border-width:3px;border-radius:10px}
+.phwho{position:absolute;left:0;top:-31px;width:418px;text-align:center;font-family:"IBM Plex Mono";font-weight:700;font-size:17px;letter-spacing:.14em;color:#F5A623}
+.wipe{position:absolute;overflow:hidden;z-index:2;width:0}
+.wipe img{position:absolute;width:390px;height:auto}
+.scrim{position:absolute;inset:0;background:rgba(5,14,28,.66);opacity:0;z-index:7}
+/* ── kinetic side text, tags, route overlay ── */
+.side{position:absolute;font-family:"Barlow Condensed";font-weight:800;color:#F3EEE3;line-height:.96;z-index:6}
+.side span{display:block;opacity:0;white-space:nowrap}
+.side .big{font-size:132px}.side .mid{font-size:74px;color:#F5A623}.side .sm{font-family:"IBM Plex Mono";font-size:25px;letter-spacing:.14em;color:#9FC2E6;font-weight:700;line-height:1.9}
+.tag{position:absolute;left:236px;top:760px;padding:8px 30px 10px;border-radius:20px;background:rgba(6,20,40,.95);border:2px solid rgba(245,166,35,.7);font-family:"Barlow Condensed";font-weight:800;font-size:104px;line-height:1;color:#F3EEE3;opacity:0;z-index:8;white-space:nowrap;box-shadow:0 20px 50px rgba(0,0,0,.5)}
+.lines{position:absolute;left:0;top:0;z-index:2;filter:drop-shadow(0 0 6px rgba(0,0,0,.55))}
+.mk{position:absolute;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;background:#12a150;border:3px solid #fff;color:#fff;font-family:"Plus Jakarta Sans";font-weight:800;font-size:19px;display:flex;align-items:center;justify-content:center;opacity:0;z-index:3;box-shadow:0 4px 12px rgba(0,0,0,.4)}
+.hud.rt{left:auto;right:226px;top:640px}
+.hud.rt div{font-size:136px}
+.hud .sub{display:block;font-family:"Plus Jakarta Sans";font-weight:800;font-size:46px;color:#9AD46F;margin-top:2px}
+.hud .sub i{font-size:30px;color:#b9c6d6}
+/* ── finish card ── */
+.fmark{position:absolute;left:150px;top:150px;width:150px;height:150px;opacity:0}
+.fword{position:absolute;left:330px;top:150px;font-family:"Plus Jakarta Sans";font-weight:800;font-size:150px;letter-spacing:-.02em;color:#F3EEE3;line-height:1;opacity:0}
+.fword b{color:#9AD46F;font-weight:800}
+.fverbs{position:absolute;left:150px;top:360px;display:flex;gap:38px;font-family:"Barlow Condensed";font-weight:800;font-size:106px;line-height:1;color:#F3EEE3}
+.fverbs span{opacity:0;white-space:nowrap}.fverbs span:nth-child(even){color:#F5A623}
+.fstats{position:absolute;left:150px;top:560px;width:1620px;display:flex;gap:26px}
+.fstat{flex:1;padding:22px 26px 20px;border-radius:22px;background:rgba(6,20,40,.9);border:2px solid #2b4466;opacity:0}
+.fstat small{display:block;font-family:"IBM Plex Mono";font-weight:700;font-size:19px;letter-spacing:.14em;color:#F5A623;margin-bottom:8px}
+.fstat b{display:block;font-family:"Barlow Condensed";font-weight:800;font-size:84px;line-height:1;color:#F3EEE3;font-variant-numeric:tabular-nums;white-space:nowrap}
+.fstat em{display:block;font-style:normal;font-family:"Plus Jakarta Sans";font-weight:700;font-size:23px;color:#b9c6d6;margin-top:8px}
+.fby{position:absolute;left:150px;top:820px;font-family:"Plus Jakarta Sans";font-weight:800;font-size:54px;color:#F3EEE3;opacity:0}
+.fby b{color:#F5A623}
+.fnote{position:absolute;left:150px;top:900px;font-family:"IBM Plex Mono";font-weight:500;font-size:20px;letter-spacing:.12em;color:#6f8db3;opacity:0}
