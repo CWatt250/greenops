@@ -11,7 +11,7 @@ import { clearCompanyContext } from '@/lib/company-context';
 import {
   Briefcase, ClipboardCheck, ClipboardList, Wrench, UsersRound, Map,
   RadioTower, Wallet, FileText, BarChart2, DollarSign, Globe, Settings,
-  LogOut, Loader2,
+  LogOut, Loader2, Gauge,
 } from 'lucide-react';
 import { useState } from 'react';
 
@@ -62,6 +62,7 @@ const ADMIN_SECTIONS: Section[] = [
     items: [
       { label: 'Analytics',     href: '/dashboard/analytics',     icon: BarChart2 },
       { label: 'Profitability', href: '/dashboard/profitability', icon: DollarSign },
+      { label: 'Production',    href: '/dashboard/production',    icon: Gauge },
       { label: 'Portal Inbox',  href: '/dashboard/portal-admin',  icon: Globe },
       { label: 'Settings',      href: '/dashboard/settings',      icon: Settings },
     ],

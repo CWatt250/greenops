@@ -7,7 +7,9 @@ import {
   shapeSegmentLabels,
   lineLengthFt,
   polygonAreaSqFt,
+  edgingLineFeet,
   type LngLat,
+  type MeasuredShape,
 } from './measurement';
 
 // A small Tri-Cities-ish quad (~property scale) reused across cases.
@@ -113,5 +115,27 @@ describe('shapeSegmentLabels', () => {
     const ring = [A, B, C, D, A];
     const area = polygonAreaSqFt({ type: 'Polygon', coordinates: [ring] });
     expect(area).toBeGreaterThan(0);
+  });
+});
+
+describe('edgingLineFeet', () => {
+  const shape = (over: Partial<MeasuredShape>): MeasuredShape => ({
+    id: 'x', label: 'x', kind: 'line', type: 'edging', area_sqft: 0, length_ft: 0,
+    geometry: { type: 'LineString', coordinates: [] }, ...over,
+  });
+  it('adds up the lines marked edging, in whole feet', () => {
+    expect(edgingLineFeet([shape({ length_ft: 300.4 }), shape({ length_ft: 190.3 })])).toBe(491);
+  });
+  it('ignores fence and driveway lines and every area', () => {
+    expect(edgingLineFeet([
+      shape({ length_ft: 120 }),
+      shape({ type: 'fence', length_ft: 800 }),
+      shape({ type: 'driveway', length_ft: 60 }),
+      shape({ kind: 'polygon', type: 'turf', area_sqft: 5000, length_ft: 0 }),
+    ])).toBe(120);
+  });
+  it('is 0 when nothing was drawn', () => {
+    expect(edgingLineFeet([])).toBe(0);
+    expect(edgingLineFeet(null)).toBe(0);
   });
 });

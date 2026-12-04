@@ -7,7 +7,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutDashboard, Users, Briefcase, Wrench, UsersRound, Settings, LogOut,
   CalendarDays, RadioTower, Route, FileText, Wallet, BarChart2, Globe,
-  ClipboardCheck, Ruler, DollarSign, ClipboardList, FlaskConical, Timer, LayoutTemplate } from 'lucide-react';
+  ClipboardCheck, Ruler, DollarSign, ClipboardList, FlaskConical, Timer, LayoutTemplate, Gauge } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { createClient } from '@/lib/supabase/client';
 import { clearCompanyContext } from '@/lib/company-context';
@@ -52,6 +52,7 @@ const navGroups: NavGroup[] = [
     items: [
       { href: '/dashboard/analytics',    label: 'Analytics',     icon: BarChart2 },
       { href: '/dashboard/profitability', label: 'Profitability', icon: DollarSign, title: 'Cost-vs-revenue per job, client, and crew' },
+      { href: '/dashboard/production',   label: 'Production',    icon: Gauge, title: 'How fast each service really gets done, from clocked jobs' },
       { href: '/dashboard/portal-admin', label: 'Portal Inbox',  icon: Globe, title: 'Customer requests, complaints, and messages from the client portal' },
       { href: '/dashboard/settings',     label: 'Settings',      icon: Settings },
     ],

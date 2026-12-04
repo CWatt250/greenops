@@ -219,6 +219,62 @@ export const HowProfitabilityWorks = () => (
   />
 );
 
+// ── Production ──────────────────────────────────────────────────────────
+const PRODUCTION_SECTIONS: HowItWorksSection[] = [
+  {
+    heading: '⏱️ What this page does',
+    body: (
+      <p>
+        Shows how fast each service really gets done, from finished jobs your
+        crews clocked in on over the last 90 days. Use it to price proposals
+        on what the work actually takes.
+      </p>
+    ),
+  },
+  {
+    heading: '🧮 How the numbers are worked out',
+    body: (
+      <HiwList items={[
+        <><strong>Labor-hours</strong> = every crew member&apos;s clocked time on the job added together. Two people for one hour is 2 labor-hours.</>,
+        <><strong>Jobs with more than one service</strong> split their labor-hours by the planned minutes on each service line.</>,
+        <><strong>Per-sq-ft services</strong> use the property&apos;s measured turf area, or the lot size on the client record when it has not been measured.</>,
+        <><strong>Rate</strong> = total work done ÷ total labor-hours across those jobs.</>,
+        <><strong>On site per visit</strong> = time from the crew starting the job to finishing it, next to the minutes in your price book.</>,
+      ]} />
+    ),
+  },
+  {
+    heading: '✅ What you need for good numbers',
+    body: (
+      <HiwList items={[
+        'Crews clock in and out on each job.',
+        'Jobs are marked complete and have their services listed.',
+        'Clients have a measured property or a lot size on file.',
+        'At least 3 finished jobs for a service before its rate is trusted.',
+      ]} />
+    ),
+  },
+  {
+    heading: '🚨 Troubleshooting',
+    body: (
+      <HiwList items={[
+        <><strong>&quot;Not enough jobs yet&quot;?</strong> Fewer than 3 finished jobs have a size on file for that service. The rate shows, but treat it as a rough guide.</>,
+        <><strong>&quot;No size on file&quot;?</strong> Open the client and add a lot size, or measure the property.</>,
+        <><strong>A service is missing?</strong> No finished job with clock-ins included it in the last 90 days.</>,
+      ]} />
+    ),
+  },
+];
+
+export const HowProductionWorks = () => (
+  <HowItWorks
+    label="How Production Works"
+    title="How Production Works"
+    subtitle="Actual pace per service, from clocked jobs."
+    sections={PRODUCTION_SECTIONS}
+  />
+);
+
 // ── Proposals ───────────────────────────────────────────────────────────
 const PROPOSALS_SECTIONS: HowItWorksSection[] = [
   {
