@@ -174,16 +174,23 @@ if (!BOOKED) {
   j.notes = await rect(notes);
   j.noteTyping = await typeFrames(cp, notes, 'Lawn mowed, edges cut. Gate latched.', 'c08-note', { every: 3, pad: { x: -4, y: -4, w: 8, h: 8 } });
   const pad = cp.locator('canvas').last();
-  await pad.scrollIntoViewIfNeeded(); await sleep(500);
-  const pr = await rect(pad);
+  // centre the pad on screen: at the very bottom it sits under the app's fixed bottom bar and cannot be signed
+  await pad.evaluate((el) => el.scrollIntoView({ block: 'center' })); await sleep(900);
+  let pr = await rect(pad);
   await shot(cp, 'c09-sign-0');
   // a quick signature, drawn stroke by stroke like a finger on glass
   const sig = [[0.10, 0.62], [0.16, 0.30], [0.21, 0.72], [0.27, 0.36], [0.33, 0.66], [0.40, 0.48], [0.47, 0.60], [0.55, 0.40], [0.63, 0.64], [0.72, 0.44], [0.82, 0.56], [0.90, 0.50]];
-  await cp.mouse.move(pr.x + pr.w * sig[0][0], pr.y + pr.h * sig[0][1]); await cp.mouse.down();
-  for (const [fx, fy] of sig.slice(1)) { await cp.mouse.move(pr.x + pr.w * fx, pr.y + pr.h * fy, { steps: 6 }); await sleep(30); }
-  await cp.mouse.up(); await sleep(600);
+  const signerBox = cp.locator('#signer-name');
+  for (let attempt = 0; attempt < 3; attempt++) {
+    pr = await rect(pad);
+    await cp.mouse.move(pr.x + pr.w * sig[0][0], pr.y + pr.h * sig[0][1]); await sleep(120); await cp.mouse.down(); await sleep(60);
+    for (const [fx, fy] of sig.slice(1)) { await cp.mouse.move(pr.x + pr.w * fx, pr.y + pr.h * fy, { steps: 8 }); await sleep(40); }
+    await cp.mouse.up(); await sleep(700);
+    if (await signerBox.isVisible().catch(() => false)) break;   // the pad registered the stroke
+    console.log('signature stroke not registered, drawing again');
+  }
   j.signature = pr; j.signaturePath = sig;
-  const signer = cp.locator('#signer-name');
+  const signer = signerBox;
   await signer.waitFor({ timeout: 5000 });
   await signer.fill('Hana Sato'); await sleep(300);
   j.signer = await rect(signer);

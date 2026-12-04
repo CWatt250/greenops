@@ -270,8 +270,9 @@ function visit(key, offset, kind, crew, status, startHHMM, extra = {}) {
   const c = client[key];
   const lines = [];
   if (kind !== 'fert') {
-    lines.push({ service_id: svc.mow, quantity: 1, duration_minutes: mowMinutes(c.turf), price: mowPrice(c.turf), sort_order: 0 });
-    lines.push({ service_id: svc.edge, quantity: 1, duration_minutes: 20, price: round2(edgeFt(c.turf) * 0.5), sort_order: 1 });
+    // One mowing line per visit (the cut and the edging are done and timed together), so the
+    // Production page can turn clocked hours into a clean sq-ft-per-labor-hour rate for mowing.
+    lines.push({ service_id: svc.mow, quantity: 1, duration_minutes: mowMinutes(c.turf) + 20, price: round2(mowPrice(c.turf) + edgeFt(c.turf) * 0.5), sort_order: 0 });
   }
   if (kind !== 'mow') lines.push({ service_id: svc.fert, quantity: 1, duration_minutes: 30, price: fertPrice(c.turf), sort_order: 2 });
   const revenue = round2(lines.reduce((s, l) => s + l.price, 0));
@@ -328,6 +329,16 @@ for (const [offset, list] of OTHER_DAYS) {
     visits.push(visit(key, 0, 'mow', crewB, status, start, { route_order: i + 1 }));
   });
 
+// NEXT MONDAY: fourteen visits nobody has been assigned to a crew yet (the two-crew optimize):
+// eight mowing visits and six fertilizer-only visits, in the mixed order they were booked.
+const NEXT_MONDAY = ((8 - TODAY.getDay()) % 7) || 7;
+[['a1', 'mow'], ['o1', 'fert'], ['b7', 'mow'], ['a7', 'fert'], ['a5', 'mow'], ['a9', 'mow'], ['o2', 'fert'], ['b3', 'mow'],
+  ['o4', 'fert'], ['a6', 'mow'], ['b5', 'fert'], ['b4', 'mow'], ['o3', 'fert'], ['a2', 'mow']].forEach(([key, kind]) => {
+  const v = visit(key, NEXT_MONDAY, kind, null, 'scheduled', '08:00');
+  v.job.scheduled_start = null; v.job.scheduled_end = null;
+  visits.push(v);
+});
+
 // ── the season so far: one visit per client per week, back 16 weeks ─────────
 // Gives Analytics, Profitability, Timesheets and the crew charts something real to add up.
 const rnd = (() => { let a = 20261204; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })();
@@ -356,7 +367,8 @@ for (const v of visits) {
   v.kind = v.job.title === 'Fertilize' ? 'fert' : v.job.title.startsWith('Mow,') ? 'full' : 'mow';
   if (key === 'o1') v.job.revenue = 410;                 // an old flat-rate contract that no longer pays
   if (v.job.status === 'complete') {
-    v.minutes = v.kind === 'fert' ? Math.round(25 + client[key].turf / 2600) : workMinutes(key, v.kind);
+    // fertilizer-only visits: spreader pace, with Riley's licensed crew a touch quicker
+    v.minutes = v.kind === 'fert' ? Math.round((25 + client[key].turf / 2600) * (0.88 + rnd() * 0.3) * (v.job.crew_id === crewB ? 0.93 : 1.04)) : workMinutes(key, v.kind);
     v.job.actual_end = new Date(new Date(v.job.actual_start).getTime() + v.minutes * 60000).toISOString();
   }
 }
@@ -630,7 +642,7 @@ await must('messages', db.from('messages').insert([
 }
 
 console.log(`✓ demo company seeded on ${url}`);
-console.log(`  route day (today): ${ymd(TODAY)}   clients: ${CLIENTS.length}   visits this week: ${visits.length}`);
+console.log(`  route day (today): ${ymd(TODAY)}   two-crew day: ${ymd(day(NEXT_MONDAY))}   clients: ${CLIENTS.length}   visits seeded: ${visits.length}`);
 console.log(`  logins (password ${PASSWORD}):`);
 for (const p of PEOPLE.slice(0, 3)) console.log(`    ${p.role.padEnd(10)} ${p.email}`);
 console.log(`    customer   ${portalEmail}`);

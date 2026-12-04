@@ -85,17 +85,17 @@
   cam(M, { x: 390, y: 214, w: 1136 }, T.mArea + 0.1, 0.6);
   // the outline traces itself: the cursor rides the same corner points the capture clicked
   shapes.forEach((s) => {
-    const [a, z] = T.trace[s.key], pts = [...s.pts, s.pts[0]];
+    const [a, z] = T.trace[s.key], pts = s.kind === 'line' ? s.pts : [...s.pts, s.pts[0]];
     const seg = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]));
     const total = seg.reduce((x, y) => x + y, 0);
     curTo(M, pts[0], a, 0.2);
     let acc = 0;
     seg.forEach((len, i) => { const d = ((z - a) * len) / total; tl.to($(M + '-cur'), { x: pts[i + 1][0] * K, y: pts[i + 1][1] * K, duration: d, ease: 'none' }, a + ((z - a) * acc) / total); acc += len; });
     tl.fromTo($('tr-' + s.key), { attr: { 'stroke-dashoffset': 1 } }, { attr: { 'stroke-dashoffset': 0 }, duration: z - a, ease: 'none' }, a);
-    tl.fromTo($('tr-fill-' + s.key), { attr: { 'fill-opacity': 0 } }, { attr: { 'fill-opacity': 0.34 }, duration: 0.25, ease: 'power2.out' }, z);
+    if (s.kind !== 'line') tl.fromTo($('tr-fill-' + s.key), { attr: { 'fill-opacity': 0 } }, { attr: { 'fill-opacity': 0.34 }, duration: 0.25, ease: 'power2.out' }, z);
     tl.fromTo($('chip-' + s.key), { opacity: 0, scale: 0.5 }, { opacity: 1, scale: 1, duration: 0.25, ease: 'back.out(2.2)' }, z);
   });
-  curOff(M, T.trace.bed[1] + 0.1);
+  curOff(M, T.trace.curb[1] + 0.1);
   tl.fromTo($('m-hud'), { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.3, ease: 'power3.out' }, T.mCount[0] - 0.1);
   count('m-count', num(NUM.turf), T.mCount[0], T.mCount[1] - T.mCount[0]);
   // cut to the app's own result

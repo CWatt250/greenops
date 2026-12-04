@@ -96,3 +96,14 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:#000}
 .fby{position:absolute;left:150px;top:820px;font-family:"Plus Jakarta Sans";font-weight:800;font-size:54px;color:#F3EEE3;opacity:0}
 .fby b{color:#F5A623}
 .fnote{position:absolute;left:150px;top:900px;font-family:"IBM Plex Mono";font-weight:500;font-size:20px;letter-spacing:.12em;color:#6f8db3;opacity:0}
+
+/* ── service callouts on the measured lot, schedule tags on proposal rows ── */
+.svc{position:absolute;transform:translate(-50%,-50%);padding:7px 15px 8px;border-radius:13px;background:rgba(6,20,40,.95);border:2px solid var(--c);opacity:0;z-index:4;white-space:nowrap;font-family:"Plus Jakarta Sans";color:#F3EEE3;box-shadow:0 10px 26px rgba(0,0,0,.5)}
+.svc small{display:block;font-family:"IBM Plex Mono";font-weight:700;font-size:10px;letter-spacing:.12em;color:var(--c)}
+.svc b{display:block;font-weight:800;font-size:17px;line-height:1.25}
+.hl{position:absolute;left:0;top:0;z-index:2}
+.duo{position:absolute;left:236px;top:716px;display:flex;gap:22px;z-index:8}
+.duo .hud{position:static;opacity:0}
+.duo .hud div{font-size:112px}
+.ctag{position:absolute;right:236px;padding:10px 26px 12px;border-radius:18px;background:rgba(6,20,40,.95);border:3px solid var(--c);font-family:"Barlow Condensed";font-weight:800;font-size:62px;line-height:1;color:#F3EEE3;opacity:0;z-index:8;white-space:nowrap;box-shadow:0 20px 50px rgba(0,0,0,.5)}
+.ctag small{display:block;font-family:"IBM Plex Mono";font-weight:700;font-size:20px;letter-spacing:.14em;color:var(--c);margin-bottom:4px}

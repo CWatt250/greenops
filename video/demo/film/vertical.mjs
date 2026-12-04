@@ -57,17 +57,17 @@ const out = [];
 {
   const t0 = st('measure'), W = 'vm';
   const shapes = man.measure.shapes;
-  const COLORS = { turf: '#7CF29A', hardscape: '#E6EDF5', bed: '#F5A623' };
+  const COLORS = { turf: '#7CF29A', hardscape: '#E6EDF5', bed: '#F5A623', edging: '#6FD3FF' };
   const REG = { x: 575, y: 182, w: 770 };
   const w = win(W, 860, ['m03-plaza', 'm20-measured'], () => `<svg class="lines" viewBox="0 0 1920 1080" width="1920" height="1080">`
-    + shapes.map((s) => { const d = 'M' + s.pts.map((p) => p.join(' ')).join(' L') + ' Z'; return `<path id="vt-f-${s.key}" d="${d}" fill="${COLORS[s.type]}" fill-opacity="0"/><path id="vt-${s.key}" d="${d}" fill="none" stroke="${COLORS[s.type]}" stroke-width="5" stroke-linejoin="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>`; }).join('') + `</svg>` + rings(W));
+    + shapes.map((s) => { const line = s.kind === 'line'; const d = 'M' + s.pts.map((p) => p.join(' ')).join(' L') + (line ? '' : ' Z'); return `<path id="vt-f-${s.key}" d="${d}" fill="${line ? 'none' : COLORS[s.type]}" fill-opacity="0"/><path id="vt-${s.key}" d="${d}" fill="none" stroke="${COLORS[s.type]}" stroke-width="5" stroke-linejoin="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>`; }).join('') + `</svg>` + rings(W));
   cam(W, REG, null); titleIn('vm', t0); fx(t0 - 0.05, 'whoosh', 0.45);
   tw(W, { y: 90, opacity: 0 }, { y: 0, opacity: 1 }, t0, 0.4);
-  const win_ = [[0.35, 1.25], [1.3, 1.85], [1.9, 2.45], [2.5, 2.85], [2.9, 3.25]];
+  const win_ = [[0.35, 1.2], [1.25, 1.75], [1.8, 2.3], [2.35, 2.65], [2.7, 3.0], [3.05, 3.4]];
   shapes.forEach((s, i) => {
     const [a, z] = win_[i].map((x) => t0 + x);
     o('dash', { id: `vt-${s.key}`, t: a, d: z - a }); fx(a, 'click-soft', 0.3); fx(z, 'pop', 0.4);
-    tw(`vt-f-${s.key}`, { attr: { 'fill-opacity': 0 } }, { attr: { 'fill-opacity': 0.34 } }, z, 0.25);
+    if (s.kind !== 'line') tw(`vt-f-${s.key}`, { attr: { 'fill-opacity': 0 } }, { attr: { 'fill-opacity': 0.34 } }, z, 0.25);
   });
   tw('vm-hud', { opacity: 0, y: 40 }, { opacity: 1, y: 0 }, t0 + 0.3, 0.3);
   o('count', { id: 'vm-n', from: 0, to: Number(NUM.turf.replace(/,/g, '')), t: t0 + 0.4, d: 3.0, fmt: 'int' }); fx(t0 + 0.4, 'data-pulse', 0.35);

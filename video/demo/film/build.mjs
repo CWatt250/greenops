@@ -19,7 +19,8 @@ const shapes = man.measure.shapes.map((s, i, all) => {
   const turf = grab(s.totals, /TOTAL TURF ([\d,]+)/), hard = grab(s.totals, /Hardscape ([\d,]+)/), bed = grab(s.totals, /Beds ([\d,]+)/);
   const p = i ? all[i - 1].totals : 'TOTAL TURF 0 Hardscape 0 Beds 0';
   const area = (turf - grab(p, /TOTAL TURF ([\d,]+)/)) + (hard - grab(p, /Hardscape ([\d,]+)/)) + (bed - grab(p, /Beds ([\d,]+)/));
-  return { key: s.key, type: s.type, pts: s.pts, area };
+  const feet = (s.rowText ?? '').match(/([\d,]+(?:\.\d+)?)\s*ft\b/)?.[1] ?? null;
+  return { key: s.key, type: s.type, kind: s.kind ?? 'polygon', pts: s.pts, area, feet };
 });
 const last = man.measure.shapes.at(-1).totals;
 const NUM = {
@@ -34,15 +35,19 @@ const NUM = {
   stops: man.route.after.bar.text.match(/(\d+) stops/)[1],
   driveBefore: man.route.before.bar.text.match(/stops (.+?) drive/)[1],
   driveAfter: man.route.after.bar.text.match(/stops (.+?) drive/)[1],
-  minutesBefore: man.route.booked.minutes, milesBefore: man.route.booked.miles,
+  minutesBefore: 0, milesBefore: man.route.booked.miles,
   minutesAfter: man.route.crew.minutes, milesAfter: man.route.crew.miles,
 };
 const hm = (m) => `${Math.floor(m / 60)}h ${m % 60}m`;
 // The film must never show an optimizer result the app did not produce, and the crew app's minutes must
 // agree with the builder's bar (the count-down runs between them).
 if (!man.route.optimized) throw new Error('No optimized route in the manifest: run capture/02-route.mjs first.');
-if (hm(NUM.minutesBefore) !== NUM.driveBefore || hm(NUM.minutesAfter) !== NUM.driveAfter) {
-  throw new Error(`Drive times disagree: bar ${NUM.driveBefore} → ${NUM.driveAfter}, crew app ${hm(NUM.minutesBefore)} → ${hm(NUM.minutesAfter)}. Re-run the booked pass and the film pass on the same day.`);
+// "Before" minutes are the route builder's own bar on the film pass. The as-booked crew-app pass (which gives
+// the before miles) is a separate run; drive times can differ by a minute between runs, more means a stale pass.
+const toMin = (t) => { const m = t.match(/(?:(\d+)h)?\s*(?:(\d+)m)?/); return Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0); };
+NUM.minutesBefore = toMin(NUM.driveBefore);
+if (Math.abs(man.route.booked.minutes - NUM.minutesBefore) > 2 || hm(NUM.minutesAfter) !== NUM.driveAfter) {
+  throw new Error(`Drive times disagree: bar ${NUM.driveBefore} → ${NUM.driveAfter}, as-booked pass ${hm(man.route.booked.minutes)}, crew app ${hm(NUM.minutesAfter)}. Re-run the booked pass and the film pass on the same day.`);
 }
 
 // ── captions: each narration line split at sentence ends, timed by share of characters ──
@@ -78,15 +83,16 @@ function browser(id, { who, shots, inner = '' }) {
 const ring = (id) => `<div id="${id}" class="ring"></div>`;
 
 // trace overlay: the same corner points the capture clicked, as SVG paths over the clean satellite shot
-const COLORS = { turf: '#7CF29A', hardscape: '#E6EDF5', bed: '#F5A623' };
-const LABEL = { turf: 'TURF', hardscape: 'WALK', bed: 'BED' };
+const COLORS = { turf: '#7CF29A', hardscape: '#E6EDF5', bed: '#F5A623', edging: '#6FD3FF' };
+const LABEL = { turf: 'TURF', hardscape: 'WALK', bed: 'BED', edging: 'EDGE' };
 const centroid = (pts) => [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length];
 const traceSvg = `<svg id="mb-trace" class="trace" viewBox="0 0 1920 1080" width="${VP.w}" height="${VP.h}">` + shapes.map((s) => {
-  const d = 'M' + s.pts.map((p) => p.join(' ')).join(' L') + ' Z';
-  return `<path id="tr-fill-${s.key}" d="${d}" fill="${COLORS[s.type]}" fill-opacity="0" stroke="none"/><path id="tr-${s.key}" d="${d}" fill="none" stroke="${COLORS[s.type]}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>`;
+  const d = 'M' + s.pts.map((p) => p.join(' ')).join(' L') + (s.kind === 'line' ? '' : ' Z');
+  return `<path id="tr-fill-${s.key}" d="${d}" fill="${s.kind === 'line' ? 'none' : COLORS[s.type]}" fill-opacity="0" stroke="none"/><path id="tr-${s.key}" d="${d}" fill="none" stroke="${COLORS[s.type]}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>`;
 }).join('') + `</svg>` + shapes.map((s) => {
-  const [cx, cy] = centroid(s.pts);
-  return `<div id="chip-${s.key}" class="chip" style="left:${cx * K}px;top:${cy * K}px;--c:${COLORS[s.type]}"><b>${LABEL[s.type]}</b><span>${s.area.toLocaleString('en-US')}</span><i>sq ft</i></div>`;
+  // a line's chip sits beside its first run, clear of the lawn chips
+  const [cx, cy] = s.kind === 'line' ? [s.pts[0][0] - 46, (s.pts[0][1] + s.pts[1][1]) / 2] : centroid(s.pts);
+  return `<div id="chip-${s.key}" class="chip" style="left:${cx * K}px;top:${cy * K}px;--c:${COLORS[s.type]}"><b>${LABEL[s.type]}</b><span>${s.kind === 'line' ? s.feet : s.area.toLocaleString('en-US')}</span><i>${s.kind === 'line' ? 'ft' : 'sq ft'}</i></div>`;
 }).join('');
 
 // ── scenes ────────────────────────────────────────────────────────────────────

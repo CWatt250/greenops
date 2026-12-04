@@ -52,12 +52,12 @@
     {
       "key": "10",
       "scene": "route-before",
-      "text": "Now the route. Nine stops, in the order they were booked. Two hours and two minutes of driving."
+      "text": "Now the route. Nine stops, in the order they were booked. Two hours and three minutes of driving."
     },
     {
       "key": "11",
       "scene": "route-after",
-      "text": "Press Optimize. Same nine stops. One hour and nine minutes."
+      "text": "Press Optimize. Same nine stops. One hour and ten minutes."
     },
     {
       "key": "12",
@@ -108,6 +108,36 @@
       "key": "21",
       "scene": "finish",
       "text": "LawnWatt. Measure it. Price it. Route it. Run it. By Watt Systems."
+    },
+    {
+      "key": "22",
+      "scene": "services",
+      "text": "Each kind of ground feeds its own service. Turf for mowing and fertilizer. The curb line for edging, by the foot. Beds for mulch. Walks for cleanup."
+    },
+    {
+      "key": "23",
+      "scene": "pricing",
+      "text": "The proposal prices every service on its own schedule. Mowing and edging each week. Fertilizer by the season. Aeration once a year. Priced per visit, and for the whole year."
+    },
+    {
+      "key": "24",
+      "scene": "crews",
+      "text": "Running more than one crew? Mark mowing as Mateo's crew."
+    },
+    {
+      "key": "25",
+      "scene": "crews",
+      "text": "Then optimize the whole day at once. Every mowing stop goes to Mateo. The rest go to Riley."
+    },
+    {
+      "key": "26",
+      "scene": "production",
+      "text": "Production shows how fast each service really gets done, crew by crew."
+    },
+    {
+      "key": "27",
+      "scene": "production",
+      "text": "So the next proposal is priced from your real rates, not a guess."
     }
   ]
 }

@@ -9,7 +9,7 @@ Everything runs against the **local** Supabase stack. Nothing here talks to prod
 
 | File | What |
 |---|---|
-| `out/lawnwatt-demo.mp4` | The walkthrough: 1920x1080, 30 fps, 2:15 |
+| `out/lawnwatt-demo.mp4` | The walkthrough: 1920x1080, 30 fps, 3:04 |
 | `out/lawnwatt-demo-9x16.mp4` | The vertical cut: 1080x1920, 30 fps, 32 s |
 
 The full-quality master (about 53 MB) is rendered to `film/renders/lawnwatt-demo.mp4` and is not committed.
@@ -36,7 +36,8 @@ node video/demo/capture/02-route.mjs --booked    # the day as booked: the honest
 node video/demo/seed/seed-demo.mjs               # reset the day
 node video/demo/capture/01-measure.mjs           # home, Measure, proposal, share link, customer signs on a phone
 node video/demo/capture/02-route.mjs             # Optimize, Dispatch, crew phone (safety check, clock in, signature), office board
-node video/demo/capture/03-office.mjs            # schedule, records, invoices + a payment, billing, timesheets, chemicals, analytics, profitability, customer portal
+node video/demo/capture/04-crews.mjs             # mowing restricted to a certified crew, then one Optimize across both crews (next Monday)
+node video/demo/capture/03-office.mjs            # schedule, records, invoices + a payment, billing, timesheets, chemicals, analytics, profitability, production, customer portal
 
 cd video/demo/film
 bash tools/setup.sh                              # fonts, UI sounds, music beds from the film kit
@@ -71,12 +72,19 @@ ffmpeg -i renders/v-mix.mp4 -c:v copy -af loudnorm=I=-15:TP=-1.5:LRA=9 -c:a aac 
 
 ## What the walkthrough shows, in order
 
-Cold open (the old way) · logo · home screen · Measure (address, satellite, trace, square feet) · proposal
-from the measurement · share link and the customer signing on a phone · schedule · clients, services,
-templates, forms · route builder (booked order, Optimize, Dispatch) · crew phone (today's stops, Get
-Directions, safety check, clock in, signature, job complete) · live dispatch board · invoices, recording a
-payment, billing · timesheets · chemical log · job costing, profitability, analytics · customer portal
-(office inbox and the customer's phone) · finish card with the app's own totals.
+Cold open (the old way) · logo · home screen · Measure (address, satellite, trace turf, walk, bed and a curb
+line, square feet) · what each measured area feeds (mowing, fertilizer, edging by the foot, mulch, hardscape) ·
+proposal from the measurement · the proposal line by line (each service on its own schedule, per visit and per
+year) · share link and the customer signing on a phone · schedule · clients, services, templates, forms · route
+builder (booked order, Optimize, Dispatch) · crew phone (today's stops, Get Directions, safety check, clock in,
+signature, job complete) · live dispatch board · two crews (mowing restricted to the certified crew, one
+Optimize for both) · invoices, recording a payment, billing · timesheets · chemical log · job costing,
+profitability, analytics · production (actual pace per service and crew, and the wizard pricing labor from it) ·
+customer portal (office inbox and the customer's phone) · finish card with the app's own totals.
+
+The film needs three app changes that are their own pull requests: the optimizer fix (#1, merged), saved
+proposal prices and measured edging (#3), and production tracking (#4). This branch carries all three so the
+captures run against them.
 
 Not in the film: the crew's "measure and send to office" hand-off (on a phone it opens at the job's street
 address, which can land on houses; it needs a staged lot), settings, announcements and PDF export.

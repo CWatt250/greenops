@@ -7,8 +7,8 @@ They are not committed here.
 | Where | Bed | Notes |
 |---|---|---|
 | Cold open, 0:00 to 0:07.6 | `tense-corporate-minimal.wav` | from 0.8 s into the track |
-| Product, 0:07.5 to 2:06.6 | `confident-saas-tech.EXTENDED-64s.wav` | 128 BPM. Played twice; the second pass starts at 1:07.5, on the Optimize click |
-| Finish card, 2:06.6 to 2:15 | `bright-techlaunch-finale.wav` | fades out over the last 1.8 s |
+| Product, 0:07.5 to 2:55.4 | `confident-saas-tech.EXTENDED-64s.wav` | 128 BPM. Played three times; each pass restarts on a bar line (1:07.5 and 2:07.5) |
+| Finish card, 2:55.3 to 3:03.75 | `bright-techlaunch-finale.wav` | fades out over the last 1.8 s |
 | Vertical cut | the product bed, then the finale bed at 0:26.25 | `music-plan-vertical.json` |
 
 Every cut sits on the product bed's beat grid (beat 0.46875 s, bar 1.875 s; `storyboard.mjs`).

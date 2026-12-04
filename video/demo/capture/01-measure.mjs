@@ -66,6 +66,8 @@ const SHAPES = [
   { key: 'northeast', label: 'North Lawn East', type: 'turf', pts: [[932,165],[1190,165],[1190,640],[1095,640],[1085,585],[1045,522],[995,482],[940,458],[934,300],[955,250],[932,225]] },
   { key: 'walk', label: 'Brick Walk', type: 'hardscape', pts: [[905,215],[950,250],[934,300],[932,455],[892,455],[888,300],[862,250]] },
   { key: 'bed', label: 'Tree Bed', type: 'bed', pts: [[712,495],[765,480],[790,560],[775,600],[740,640],[712,640]] },
+  // a line, not an area: the street-side edge of the north lawn, measured in feet for edging
+  { key: 'curb', label: 'Curb Edge', type: 'edging', kind: 'line', pts: [[699, 392], [699, 161], [1194, 161]] },
 ].map((s) => ({ ...s, pts: s.pts.map(([x, y]) => [x, y + DY]) }));
 
 const areaTool = page.getByRole('button', { name: /polygon — measure area/i }).first();
@@ -74,8 +76,10 @@ const readTotals = async () => page.evaluate(() => {
   const card = [...document.querySelectorAll('p')].find((p) => /total turf/i.test(p.textContent))?.parentElement?.parentElement;
   return card ? card.innerText.replace(/\s+/g, ' ').trim() : null;
 });
+const lineTool = page.getByRole('button', { name: /line — measure distance/i }).first();
+meas.lineTool = await rect(lineTool);
 for (const s of SHAPES) {
-  await areaTool.click(); await sleep(400);
+  await (s.kind === 'line' ? lineTool : areaTool).click(); await sleep(400);
   // every corner but the last is a click; the last one is a double-click, which closes the shape
   for (const [x, y] of s.pts.slice(0, -1)) { await page.mouse.move(x, y, { steps: 4 }); await page.mouse.click(x, y); await sleep(90); }
   await shot(page, `m10-${s.key}-open`);            // corners placed, rubber band still open
@@ -86,7 +90,11 @@ for (const s of SHAPES) {
   const before = { label: await popup.locator('input[data-slot="input"]').inputValue(), popup: await rect(popup) };
   const input = popup.locator('input[data-slot="input"]');
   await input.fill(s.label);
-  if (s.type !== 'turf') {
+  if (s.kind === 'line') {
+    // a line's kind defaults to edging; only change it if the app chose something else
+    const kind = (await popup.getByRole('combobox').innerText()).trim();
+    if (!/edging/i.test(kind)) { await popup.getByRole('combobox').click(); await sleep(300); await page.getByRole('option', { name: /^edging$/i }).click(); await sleep(300); }
+  } else if (s.type !== 'turf') {
     await popup.getByRole('combobox').click(); await sleep(300);
     await page.getByRole('option', { name: s.type === 'bed' ? /^bed$/i : /^hardscape$/i }).click(); await sleep(300);
   }
@@ -94,7 +102,9 @@ for (const s of SHAPES) {
   await shot(page, `m11-${s.key}-popup`);
   await popup.getByRole('button', { name: /close/i }).click(); await sleep(600);
   await shot(page, `m12-${s.key}-done`);
-  meas.shapes.push({ key: s.key, label: s.label, type: s.type, pts: s.pts, suggested: before.label, popup: before.popup, totals: await readTotals() });
+  const row = page.locator('input[value="' + s.label + '"]').first().locator('xpath=ancestor::*[contains(@class,"rounded")][1]');
+  const rowText = (await row.innerText().catch(() => '')).replace(/\s+/g, ' ').trim();
+  meas.shapes.push({ key: s.key, label: s.label, type: s.type, kind: s.kind ?? 'polygon', pts: s.pts, suggested: before.label, popup: before.popup, totals: await readTotals(), rowText, popupText: (await popup.innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 200) });
   console.log(s.key, '→', meas.shapes.at(-1).totals);
 }
 meas.generate = await rect(page.getByRole('button', { name: /generate proposal from this measurement/i }));
@@ -137,7 +147,12 @@ prop.qty = { rect: await rect(qty), value: await qty.inputValue() };
 const visit = page.locator('text=/\\/ visit/').first().locator('xpath=..');
 prop.visit = { rect: await rect(visit), text: (await visit.innerText()).replace(/\s+/g, ' ').trim() };
 prop.lines = await page.evaluate(() => [...document.querySelectorAll('input')].filter((i) => i.type === 'text' && i.value && !i.placeholder?.includes('Search')).map((i) => i.value));
+// production-rate hints under the lines (shown when finished jobs give the service a real pace)
+prop.pace = await page.evaluate(() => [...document.querySelectorAll('[data-testid="actual-pace"]')]
+  .map((el) => { const q = el.getBoundingClientRect(); return { text: el.textContent.replace(/\s+/g, ' ').trim(), rect: { x: Math.round(q.x), y: Math.round(q.y), w: Math.round(q.width), h: Math.round(q.height) } }; })
+  .filter((x, i, all) => x.rect.w > 0 && all.findIndex((y) => y.text === x.text) === i));
 await shot(page, 'p01-lines');
+await shot(page, 'p01-lines-full', { fullPage: true });
 const totals = page.locator('text=/annual contract value/i').last().locator('xpath=ancestor::*[contains(@class,"rounded")][1]');
 await totals.scrollIntoViewIfNeeded(); await sleep(500);
 prop.totals = { rect: await rect(totals), text: (await totals.innerText()).replace(/\s+/g, ' ').trim() };
@@ -148,6 +163,14 @@ await review.click(); await sleep(2500);
 await page.evaluate(() => window.scrollTo(0, 0)); await sleep(400);
 prop.reviewText = (await page.locator('main').innerText()).replace(/\n+/g, ' | ').slice(0, 1800);
 prop.annual = await rect(page.locator('text=/^annual value$/i').first().locator('xpath=..'));
+// every priced line on the review step: service, how often, quantity × rate, price a visit
+prop.rows = await page.evaluate(() => [...document.querySelectorAll('table tbody tr')].map((tr) => {
+  const q = tr.getBoundingClientRect();
+  return { text: tr.innerText.replace(/\s+/g, ' ').trim(), rect: { x: Math.round(q.x), y: Math.round(q.y), w: Math.round(q.width), h: Math.round(q.height) } };
+}));
+prop.actualMargin = await page.evaluate(() => { const el = document.querySelector('[data-testid="actual-margin"]'); if (!el) return null; const q = el.getBoundingClientRect(); return { text: el.innerText.replace(/\s+/g, ' ').trim(), rect: { x: Math.round(q.x), y: Math.round(q.y), w: Math.round(q.width), h: Math.round(q.height) } }; });
+prop.perVisit = await rect(page.locator('text=/^total per visit$/i').first().locator('xpath=..')).catch(() => null);
+prop.margin = await page.evaluate(() => { const el = [...document.querySelectorAll('p, h3, div')].find((x) => /^profit margin$/i.test(x.textContent.trim())); if (!el) return null; const c = el.closest('[class*="rounded"]') ?? el.parentElement; const q = c.getBoundingClientRect(); return { text: c.innerText.replace(/\s+/g, ' ').trim().slice(0, 400), rect: { x: Math.round(q.x), y: Math.round(q.y), w: Math.round(q.width), h: Math.round(q.height) } }; });
 await shot(page, 'p03-review');
 await shot(page, 'p03-review-full', { fullPage: true });
 // ── send it → share link → the customer signs on their own phone ─────────────

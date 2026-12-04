@@ -101,6 +101,20 @@ await section('analytics', async () => {
   await shot(page, 'a02-profit');
 });
 
+await section('production', async () => {
+  await open('/dashboard/production', 4000);
+  await grab('prodBasis', page.getByTestId('production-basis'));
+  out.prodCards = await page.evaluate(() => [...document.querySelectorAll('[data-testid="production-service"]')].map((c) => {
+    const box = (el) => { const q = el.getBoundingClientRect(); return { x: Math.round(q.x), y: Math.round(q.y), w: Math.round(q.width), h: Math.round(q.height) }; };
+    const rate = c.querySelector('[data-testid="production-rate"]');
+    return { service: c.getAttribute('data-service'), rect: box(c), rate: rate ? { text: rate.innerText.trim(), rect: box(rate) } : null,
+      crews: [...c.querySelectorAll('[data-testid="production-crew-row"]')].map((r) => ({ text: r.innerText.replace(/\s+/g, ' ').trim(), rect: box(r) })),
+      text: c.innerText.replace(/\s+/g, ' ').trim().slice(0, 400) };
+  }));
+  await shot(page, 'n01-production');
+  await shot(page, 'n01-production-full', { fullPage: true });
+});
+
 await section('job costing', async () => {
   await open('/dashboard/jobs');
   await page.getByRole('button', { name: /^complete$/i }).first().click(); await sleep(1500);

@@ -1,5 +1,5 @@
 {
- "total": 135.0,
+ "total": 183.75,
  "vo_gain": 1.6,
  "beds": [
   {
@@ -24,7 +24,16 @@
    "file": "confident-saas-tech.EXTENDED-64s.wav",
    "src": 0,
    "in": 67.5,
-   "out": 126.7,
+   "out": 127.6,
+   "vol": 0.42,
+   "fade_in": 0.02,
+   "fade_out": 0.12
+  },
+  {
+   "file": "confident-saas-tech.EXTENDED-64s.wav",
+   "src": 0,
+   "in": 127.5,
+   "out": 175.45,
    "vol": 0.42,
    "fade_in": 0.02,
    "fade_out": 0.2
@@ -32,8 +41,8 @@
   {
    "file": "bright-techlaunch-finale.wav",
    "src": 0,
-   "in": 126.5625,
-   "out": 135.0,
+   "in": 175.3125,
+   "out": 183.75,
    "vol": 0.5,
    "fade_in": 0.02,
    "fade_out": 1.8
