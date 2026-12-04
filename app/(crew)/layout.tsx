@@ -75,9 +75,11 @@ export default async function CrewLayout({ children }: { children: React.ReactNo
           <NotificationBell className="h-11 w-11" />
         </div>
       </header>
-      {/* Safe-area-aware bottom padding so CTAs clear the fixed bottom nav
-          on notched iPhones (matches the b5d79cf FAB pattern). */}
-      <main className="flex-1 p-4 pb-[calc(5rem_+_env(safe-area-inset-bottom))] max-w-lg mx-auto w-full">{children}</main>
+      {/* Bottom padding = the fixed bottom nav's full footprint (bar + its
+          raised centre button + iOS safe area), so the last control on a
+          page always scrolls clear of it. Same variable drives the scroll
+          padding in globals.css. */}
+      <main className="flex-1 p-4 pb-(--mobile-nav-clearance) max-w-lg mx-auto w-full">{children}</main>
       <MobileBottomNav role="crew" />
     </div>
   );
