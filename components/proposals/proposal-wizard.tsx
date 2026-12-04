@@ -28,6 +28,12 @@ import {
   type LineItemDraft, type PricingFlags,
 } from '@/lib/proposal-pricing';
 import {
+  PRODUCTION_WINDOW_DAYS, describeLinePace, estimateVisitLabor, formatLaborCost,
+  formatLaborHours, loadedHourlyRate,
+  type CrewMemberPay, type ServiceProduction, type VisitLaborEstimate,
+} from '@/lib/production';
+import { loadProductionRates } from '@/lib/production-data';
+import {
   Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle,
 } from '@/components/ui/sheet';
 import { AddressSearch } from '@/components/measure/address-search';
@@ -178,6 +184,78 @@ export function ProposalWizard({
   const annual = useMemo(() => annualValue(items, flags), [items, flags]);
   const margin = useMemo(() => profitMargin(items, flags), [items, flags]);
   const marginTone = marginColor(margin);
+
+  // Actual production rates (finished, clocked jobs — same numbers as the
+  // Production page) plus what an hour of labor costs. Loaded once. This is
+  // information for whoever is pricing the job: it never changes a price.
+  const [production, setProduction] = useState<{
+    byService: Map<string, ServiceProduction>;
+    hourlyRate: number | null;
+  } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const [prod, members, company] = await Promise.all([
+        loadProductionRates(supabase),
+        supabase.from('crew_members').select('hourly_rate, labor_burden_pct'),
+        supabase.from('companies').select('default_hourly_rate').eq('id', companyId).maybeSingle(),
+      ]);
+      if (cancelled) return;
+      setProduction({
+        byService: new Map(prod.rates.map((r) => [r.serviceId, r])),
+        hourlyRate: loadedHourlyRate(
+          (members.data ?? []) as CrewMemberPay[],
+          (company.data as { default_hourly_rate?: number | null } | null)?.default_hourly_rate,
+        ),
+      });
+    })().catch(() => { /* rates are optional — the wizard works without them */ });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [companyId]);
+
+  // Lines whose service has a reliable actual rate → that rate and the labor
+  // one visit should take at this line's quantity.
+  const actualByLine = useMemo(() => {
+    const out = new Map<string, { rate: ServiceProduction; estimate: VisitLaborEstimate | null }>();
+    if (!production) return out;
+    for (const it of items) {
+      if (!it.service_id) continue;
+      const rate = production.byService.get(it.service_id);
+      if (!rate || !rate.reliable || rate.unitsPerLaborHour === null) continue;
+      out.set(it._key, {
+        rate,
+        estimate: estimateVisitLabor(rate, it.quantity, production.hourlyRate),
+      });
+    }
+    return out;
+  }, [items, production]);
+
+  // Margin-card roll-up over per-visit lines that have a labor estimate.
+  // Per-month lines are left out: their price is a month, not a visit.
+  const actualMargin = useMemo(() => {
+    const covered = items.filter(
+      (it) => it.billing_mode !== 'per_month' && actualByLine.get(it._key)?.estimate,
+    );
+    if (covered.length === 0) return null;
+    let laborHours = 0;
+    let laborCost: number | null = 0;
+    let price = 0;
+    for (const it of covered) {
+      const est = actualByLine.get(it._key)!.estimate!;
+      laborHours += est.laborHours;
+      laborCost = laborCost === null || est.laborCost === null ? null : laborCost + est.laborCost;
+      price += lineTotal(it, flags);
+    }
+    return {
+      names: covered.map((it) => actualByLine.get(it._key)!.rate.serviceName),
+      laborHours,
+      laborCost,
+      price,
+      marginPct: laborCost !== null && price > 0
+        ? Math.round(((price - laborCost) / price) * 100)
+        : null,
+    };
+  }, [items, actualByLine, flags]);
 
   // Resolve which measurement (if any) backs this proposal: explicit URL
   // param > client.primary_measurement_id. Pull totals so the banner +
@@ -1018,6 +1096,7 @@ export function ProposalWizard({
                     const suggested = !isMonthly
                       ? suggestedMonthlyRate(it, flags)
                       : 0;
+                    const actual = actualByLine.get(it._key);
                     return (
                     <li key={it._key} className="p-3 space-y-2">
                       <div className="flex items-start gap-2">
@@ -1213,6 +1292,17 @@ export function ProposalWizard({
                           </span>
                         </span>
                       </div>
+
+                      {/* Actual production pace for this service (info only). */}
+                      {actual && (
+                        <p
+                          data-testid="actual-pace"
+                          className="text-[11px] leading-snug text-muted-foreground"
+                          title={`From ${actual.rate.sampleSize} finished jobs with clock-ins in the last ${PRODUCTION_WINDOW_DAYS} days. Does not change the price.`}
+                        >
+                          {describeLinePace(actual.rate, actual.estimate)}
+                        </p>
+                      )}
                     </li>
                   );
                   })}
@@ -1491,19 +1581,67 @@ export function ProposalWizard({
           </div>
 
           <div className="space-y-3">
-            <div className="rounded-xl border border-dashed bg-card p-4 space-y-2 text-xs">
-              <p className="font-semibold uppercase tracking-wide text-muted-foreground">
-                Profit margin
-              </p>
-              <p className="text-sm text-muted-foreground leading-relaxed">
-                Live margin requires per-service labor and material estimates.
-                Add those once on{' '}
-                <Link href="/dashboard/services" className="font-semibold underline">
-                  Services
-                </Link>{' '}
-                and this card will surface a real number.
-              </p>
-            </div>
+            {actualMargin ? (
+              <div data-testid="actual-margin" className="rounded-xl border bg-card p-4 space-y-2 text-xs">
+                <p className="font-semibold uppercase tracking-wide text-muted-foreground">
+                  Profit margin
+                </p>
+                <p className="text-[11px] font-semibold" style={{ color: 'var(--orange-deep)' }}>
+                  Based on actual production rates
+                </p>
+                <dl className="space-y-1 text-sm">
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-muted-foreground">Labor a visit</dt>
+                    <dd data-testid="actual-margin-labor" className="tabular-nums font-semibold text-right">
+                      {actualMargin.laborCost !== null
+                        ? formatLaborCost(actualMargin.laborCost)
+                        : `${formatLaborHours(actualMargin.laborHours)} labor-hrs`}
+                      {actualMargin.laborCost !== null && (
+                        <span className="block text-[10px] font-normal text-muted-foreground">
+                          {formatLaborHours(actualMargin.laborHours)} labor-hrs
+                        </span>
+                      )}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-muted-foreground">Price a visit</dt>
+                    <dd className="tabular-nums font-semibold">{formatCurrency(actualMargin.price)}</dd>
+                  </div>
+                  {actualMargin.marginPct !== null && (
+                    <div className="flex justify-between gap-2 border-t pt-1">
+                      <dt className="font-semibold">Margin after labor</dt>
+                      <dd data-testid="actual-margin-pct" className="tabular-nums font-bold">
+                        {actualMargin.marginPct}%
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+                <p data-testid="actual-margin-coverage" className="text-[11px] text-muted-foreground leading-relaxed">
+                  Covers {actualMargin.names.length} of {items.length} line{items.length === 1 ? '' : 's'}:{' '}
+                  {actualMargin.names.join(', ')}. Pace comes from finished jobs with clock-ins in the
+                  last {PRODUCTION_WINDOW_DAYS} days. Labor only — materials, equipment and overhead are
+                  not included.
+                  {actualMargin.laborCost === null && ' Set crew pay rates on Crews to see labor cost and margin.'}
+                </p>
+                <Link href="/dashboard/production" className="inline-block text-[11px] font-semibold underline">
+                  See production rates
+                </Link>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-dashed bg-card p-4 space-y-2 text-xs">
+                <p className="font-semibold uppercase tracking-wide text-muted-foreground">
+                  Profit margin
+                </p>
+                <p className="text-sm text-muted-foreground leading-relaxed">
+                  Live margin requires per-service labor and material estimates.
+                  Add those once on{' '}
+                  <Link href="/dashboard/services" className="font-semibold underline">
+                    Services
+                  </Link>{' '}
+                  and this card will surface a real number.
+                </p>
+              </div>
+            )}
 
             <Button
               variant="outline"
