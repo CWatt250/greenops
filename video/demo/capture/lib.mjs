@@ -114,6 +114,25 @@ export async function dismissBanners(page) {
   await got.first().waitFor({ state: 'visible', timeout: 2500 }).catch(() => {});
   for (let i = 0; i < 4 && (await got.count()) > 0; i++) { await got.first().click(); await sleep(250); }
 }
+/**
+ * Type into a field with real key presses and photograph just that strip after every `every` characters,
+ * so the film can replay the typing. Returns { clip, frames:[{n, file}] } (clip in CSS px).
+ */
+export async function typeFrames(page, locator, text, name, { every = 2, pad = { x: 0, y: 0, w: 0, h: 0 }, delay = 40 } = {}) {
+  const r = await rect(locator);
+  const clip = { x: r.x + pad.x, y: r.y + pad.y, width: r.w + pad.w, height: r.h + pad.h };
+  const frames = [];
+  for (let i = 0; i < text.length; i++) {
+    await locator.press(text[i] === ' ' ? 'Space' : text[i], { delay: 10 });
+    await sleep(delay);
+    if ((i + 1) % every === 0 || i === text.length - 1) {
+      const file = `${name}-${String(i + 1).padStart(2, '0')}.png`;
+      await page.screenshot({ path: join(SCREENS, file), clip, animations: 'disabled', caret: 'hide' });
+      frames.push({ n: i + 1, file });
+    }
+  }
+  return { clip: { x: clip.x, y: clip.y, w: clip.width, h: clip.height }, frames };
+}
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Wait until the Mapbox canvas has painted and tiles have settled. */
 export async function mapSettled(page, extra = 1500) {

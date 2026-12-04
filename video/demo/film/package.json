@@ -1,0 +1,11 @@
+{
+  "name": "lawnwatt-demo-film",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "setup": "bash tools/setup.sh",
+    "build": "node build.mjs",
+    "check": "npx --yes hyperframes@0.9.71 check",
+    "render": "npx --yes hyperframes@0.9.71 render"
+  }
+}

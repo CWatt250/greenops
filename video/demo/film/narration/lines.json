@@ -1,0 +1,15 @@
+{
+  "voice": "bm_george",
+  "speed": 0.95,
+  "lang": "en-gb",
+  "note": "One line per beat. George = Kokoro-82M bm_george, speed 0.95, en-gb. Numbers are spelled the way they are said; every number is read from the app on the seeded demo data.",
+  "lines": [
+    { "key": "01", "scene": "cold-open", "text": "A measuring wheel. A paper route sheet. And a crew driving back and forth across town." },
+    { "key": "02", "scene": "logo", "text": "This is LawnWatt. Built for T, L, C." },
+    { "key": "03", "scene": "home", "text": "The whole day on one screen. Jobs, crews, and dollars." },
+    { "key": "04", "scene": "measure-search", "text": "To price a property, type the address." },
+    { "key": "05", "scene": "measure-trace", "text": "LawnWatt finds it on satellite. Trace the lawn. Mark the walks and the beds." },
+    { "key": "06", "scene": "measure-total", "text": "Eighty-eight thousand, eight hundred and sixteen square feet. Measured from the office." },
+    { "key": "07", "scene": "proposal", "text": "One click turns it into a proposal. The square footage drops into each line, already priced." }
+  ]
+}

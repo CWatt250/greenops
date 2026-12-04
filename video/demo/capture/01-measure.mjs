@@ -1,5 +1,5 @@
 // Measure → proposal, on the real app. Usage: node 01-measure.mjs [--until plaza]
-import { launch, desktop, login, shot, rect, record, mapSettled, report, sleep, dismissBanners } from './lib.mjs';
+import { launch, desktop, login, shot, rect, record, mapSettled, report, sleep, dismissBanners, typeFrames } from './lib.mjs';
 const UNTIL = process.argv.includes('--until') ? process.argv[process.argv.indexOf('--until') + 1] : null;
 const b = await launch(); const ctx = await desktop(b); const page = await ctx.newPage();
 await login(page, 'owner');
@@ -14,7 +14,7 @@ export async function frameLot() {
   const search = page.getByRole('textbox', { name: /address to measure/i });
   const m = { search: await rect(search) };
   await shot(page, 'm00-empty');
-  await search.pressSequentially('Knight St, Richland', { delay: 40 });
+  m.typing = await typeFrames(page, search, 'Knight St, Richland', 'm01-type', { every: 2, pad: { x: -44, y: -8, w: 60, h: 16 } });
   await sleep(1800);
   const sug = page.locator('button:has(svg.lucide-map-pin)').first();
   m.suggestion = await rect(sug);
@@ -38,6 +38,20 @@ export async function frameLot() {
   record('measure', m);
   return m;
 }
+// ── home screen: today's jobs and dollars, read from the page ────────────────
+await page.goto('/dashboard'); await sleep(1500); await dismissBanners(page);
+await page.goto('/dashboard'); await sleep(3000);
+const home = { stats: {} };
+for (const label of ["Today's jobs", 'Revenue MTD', 'Outstanding', 'Crews out']) {
+  const card = page.locator('p, span, div', { hasText: new RegExp(`^${label}$`, 'i') }).first().locator('xpath=ancestor::*[contains(@class,"rounded")][1]');
+  home.stats[label] = { rect: await rect(card), text: (await card.innerText()).replace(/\s+/g, ' ').trim() };
+}
+home.subtitle = (await page.locator('h1').first().locator('xpath=..').innerText()).replace(/\s+/g, ' ').trim();
+home.run = await rect(page.locator('text=/today.s run/i').first().locator('xpath=ancestor::*[contains(@class,"rounded")][1]'));
+await shot(page, 'h01-home');
+record('home', home);
+console.log(JSON.stringify(home));
+
 const m = await frameLot();
 console.log(JSON.stringify(m));
 if (UNTIL === 'plaza') { report(); await b.close(); process.exit(0); }
@@ -90,13 +104,22 @@ if (UNTIL === 'measured') { report(); await b.close(); process.exit(0); }
 
 // ── measurement → new customer → proposal ────────────────────────────────────
 const PROSPECT = 'Parkside Plaza Association';
-await page.getByRole('button', { name: /generate proposal from this measurement/i }).click();
+const gen = page.getByRole('button', { name: /generate proposal from this measurement/i });
+await gen.scrollIntoViewIfNeeded(); await sleep(500);
+record('measure', { generateInView: await rect(gen), summaryInView: await rect(page.locator('p', { hasText: /^total turf$/i }).first().locator('xpath=../..')) });
+await shot(page, 'm20b-generate');
+await gen.click();
 const nameInput = page.locator('#cnm-name');
 await nameInput.waitFor({ timeout: 8000 }); await sleep(500);
 await shot(page, 'm21-new-customer');
-await nameInput.pressSequentially(PROSPECT, { delay: 25 });
-await sleep(300);
 const prop = { nameInput: await rect(nameInput) };
+prop.sheet = await rect(nameInput.locator('xpath=ancestor::*[@role="dialog" or contains(@class,"fixed")][1]'));
+prop.typing = await typeFrames(page, nameInput, PROSPECT, 'm22-type', { every: 2, pad: { x: -4, y: -4, w: 8, h: 8 } });
+// a plaza association is a commercial property
+const sheetBox = nameInput.locator('xpath=ancestor::*[@role="dialog" or contains(@class,"fixed")][1]');
+await sheetBox.getByRole('combobox').first().click(); await sleep(300);
+await page.getByRole('option', { name: /commercial/i }).click(); await sleep(400);
+prop.typeSelect = await rect(sheetBox.getByRole('combobox').first());
 await shot(page, 'm22-new-customer-filled');
 const submit = page.getByRole('button', { name: /create|continue|proposal/i }).last();
 prop.createButton = await rect(submit); prop.createLabel = (await submit.textContent()).trim();
@@ -105,9 +128,27 @@ await page.waitForURL(/\/dashboard\/proposals\/new/, { timeout: 20000 });
 await sleep(3500);
 await dismissBanners(page);
 prop.url = page.url().replace(/[0-9a-f-]{36}/g, '<id>');
+// rects + values of the pre-loaded lines (first line = Weekly Mowing)
+const qty = page.locator('input[type="number"]').first();
+prop.banner = await rect(page.locator('text=/lawn measured at/i').first().locator('xpath=ancestor::*[contains(@class,"rounded")][1]'));
+prop.bannerText = (await page.locator('text=/lawn measured at/i').first().innerText()).trim();
+prop.qty = { rect: await rect(qty), value: await qty.inputValue() };
+const visit = page.locator('text=/\\/ visit/').first().locator('xpath=..');
+prop.visit = { rect: await rect(visit), text: (await visit.innerText()).replace(/\s+/g, ' ').trim() };
+prop.lines = await page.evaluate(() => [...document.querySelectorAll('input')].filter((i) => i.type === 'text' && i.value && !i.placeholder?.includes('Search')).map((i) => i.value));
 await shot(page, 'p01-lines');
-await shot(page, 'p01-lines-full', { fullPage: true });
-prop.text = (await page.locator('main').innerText()).replace(/\n+/g, ' | ').slice(0, 2500);
+const totals = page.locator('text=/annual contract value/i').last().locator('xpath=ancestor::*[contains(@class,"rounded")][1]');
+await totals.scrollIntoViewIfNeeded(); await sleep(500);
+prop.totals = { rect: await rect(totals), text: (await totals.innerText()).replace(/\s+/g, ' ').trim() };
+const review = page.getByRole('button', { name: /^review$/i });
+prop.reviewButton = await rect(review);
+await shot(page, 'p02-totals');
+await review.click(); await sleep(2500);
+await page.evaluate(() => window.scrollTo(0, 0)); await sleep(400);
+prop.reviewText = (await page.locator('main').innerText()).replace(/\n+/g, ' | ').slice(0, 1800);
+prop.annual = await rect(page.locator('text=/^annual value$/i').first().locator('xpath=..'));
+await shot(page, 'p03-review');
+await shot(page, 'p03-review-full', { fullPage: true });
 record('proposal', prop);
-console.log(JSON.stringify(prop).slice(0, 3000));
+console.log(JSON.stringify(prop).slice(0, 3500));
 report(); await b.close();

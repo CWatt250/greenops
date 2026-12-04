@@ -1,2 +1,10 @@
-# capture output is rebuilt by the capture scripts on the capture day
+# rebuilt on the capture day by the capture scripts
 capture/screens/
+# film: borrowed kit, generated shots/voice, generated composition, renders
+film/assets/
+film/build/
+film/renders/
+film/index.html
+film/.hyperframes/
+film/snapshots/
+film/node_modules/
