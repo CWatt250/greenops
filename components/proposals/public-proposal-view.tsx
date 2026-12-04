@@ -226,7 +226,8 @@ export function PublicProposalView({ token, proposal, lineItems, client, company
               <SignaturePad
                 ref={sigRef}
                 onEnd={() => setSigEmpty(sigRef.current?.isEmpty() ?? true)}
-                canvasProps={{ className: 'w-full', height: 150, style: { touchAction: 'none' } }}
+                // CSS height, not the canvas attribute, so the pad is 150 px on every screen density
+                canvasProps={{ className: 'w-full h-[150px]', style: { touchAction: 'none' } }}
                 backgroundColor="white"
                 penColor="#1C2B1A"
               />

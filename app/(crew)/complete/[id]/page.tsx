@@ -791,9 +791,11 @@ export default function CompleteJobPage() {
           <SignaturePad
             ref={sigRef}
             onEnd={handleSigEnd}
+            // Height comes from CSS, not the canvas attribute: with a fixed
+            // attribute the pad shrank to 180 / devicePixelRatio (60 px on a
+            // phone) because only its width was scaled for the screen.
             canvasProps={{
-              className: 'w-full',
-              height: 180,
+              className: 'w-full h-[180px]',
               style: { touchAction: 'none' },
             }}
             backgroundColor="white"
