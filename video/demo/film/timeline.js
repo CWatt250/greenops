@@ -45,10 +45,10 @@
   for (let i = 0; i < 9; i++) tl.to($('c-pl' + i), { opacity: 1, duration: 0.08, ease: 'none' }, T.c2 + 0.25 + i * 0.07);
   ['c-scr1', 'c-scr2', 'c-scr3'].forEach((id, i) => {
     const len = $(id).getTotalLength();
-    gsap.set($(id), { strokeDasharray: len, strokeDashoffset: len });
-    tl.to($(id), { strokeDashoffset: 0, duration: 0.28, ease: 'power1.in' }, T.c2 + 1.0 + i * 0.25);
+    gsap.set($(id), { attr: { 'stroke-dasharray': len, 'stroke-dashoffset': len } });
+    tl.fromTo($(id), { attr: { 'stroke-dashoffset': len } }, { attr: { 'stroke-dashoffset': 0 }, duration: 0.28, ease: 'power1.in' }, T.c2 + 1.0 + i * 0.25);
   });
-  tl.to($('c-zig'), { strokeDashoffset: 0, duration: 2.3, ease: 'none' }, T.c3 + 0.15);
+  tl.fromTo($('c-zig'), { attr: { 'stroke-dashoffset': 1 } }, { attr: { 'stroke-dashoffset': 0 }, duration: 2.3, ease: 'none' }, T.c3 + 0.15);
   tl.to($('c-b3'), { scale: 0.86, opacity: 0.0, duration: 0.5, ease: 'power2.in' }, T.cOut + 0.42);
   tl.fromTo($('c-flash'), { opacity: 0 }, { opacity: 0.9, duration: 0.1, ease: 'none' }, T.drop - 0.1);
 
@@ -91,8 +91,8 @@
     curTo(M, pts[0], a, 0.2);
     let acc = 0;
     seg.forEach((len, i) => { const d = ((z - a) * len) / total; tl.to($(M + '-cur'), { x: pts[i + 1][0] * K, y: pts[i + 1][1] * K, duration: d, ease: 'none' }, a + ((z - a) * acc) / total); acc += len; });
-    tl.to($('tr-' + s.key), { strokeDashoffset: 0, duration: z - a, ease: 'none' }, a);
-    tl.to($('tr-fill-' + s.key), { fillOpacity: 0.34, duration: 0.25, ease: 'power2.out' }, z);
+    tl.fromTo($('tr-' + s.key), { attr: { 'stroke-dashoffset': 1 } }, { attr: { 'stroke-dashoffset': 0 }, duration: z - a, ease: 'none' }, a);
+    tl.fromTo($('tr-fill-' + s.key), { attr: { 'fill-opacity': 0 } }, { attr: { 'fill-opacity': 0.34 }, duration: 0.25, ease: 'power2.out' }, z);
     tl.fromTo($('chip-' + s.key), { opacity: 0, scale: 0.5 }, { opacity: 1, scale: 1, duration: 0.25, ease: 'back.out(2.2)' }, z);
   });
   curOff(M, T.trace.bed[1] + 0.1);
