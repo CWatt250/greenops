@@ -198,3 +198,11 @@ export function profitMargin(items: LineItemDraft[], flags?: PricingFlags): numb
 // Margin thresholds are owned by the shared util in lib/margin-colors.ts —
 // re-exported here so legacy imports keep working with one source of truth.
 export { marginTone as marginColor } from '@/lib/margin-colors';
+
+/** A unit price as money, keeping the extra decimals of per-sq-ft rates
+ *  ($0.008 must not read as $0.01). Whole-cent prices look as usual. */
+export function formatUnitPrice(amount: number): string {
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 4,
+  }).format(amount);
+}

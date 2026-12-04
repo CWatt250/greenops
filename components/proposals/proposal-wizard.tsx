@@ -24,6 +24,7 @@ import {
 import {
   FREQUENCY_LABELS, FREQUENCY_DISCOUNT_PCT, FREQUENCY_VISITS_PER_YEAR,
   laborMultiplier, laborMultiplierBreakdown, lineTotal, annualValue, monthlyRecurring, perVisitSubtotal,
+  formatUnitPrice,
   suggestedMonthlyRate, profitMargin, marginColor,
   type LineItemDraft, type PricingFlags,
 } from '@/lib/proposal-pricing';
@@ -565,6 +566,9 @@ export function ProposalWizard({
         unit_price: unitPrice,
         markup_pct: markup,
         discount_pct: discount,
+        // The property labor multiplier the wizard priced with (migration 062),
+        // so the stored total equals the price shown on the review step.
+        labor_multiplier: isMonthly ? 1 : laborMultiplier(flags),
         frequency: it.frequency,
         frequency_discount_pct: it.frequency_discount_pct,
         billing_mode: it.billing_mode ?? 'per_visit',
@@ -1411,7 +1415,7 @@ export function ProposalWizard({
                       <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">
                         {isMonthly
                           ? `${formatCurrency(Number(it.monthly_rate ?? 0))} / mo`
-                          : `${it.quantity}${it.unit ? ' ' + it.unit : ''} × ${formatCurrency(it.unit_price)}`}
+                          : `${it.quantity}${it.unit ? ' ' + it.unit : ''} × ${formatUnitPrice(it.unit_price)}`}
                       </td>
                       <td className="px-3 py-2 text-right tabular-nums font-semibold">
                         {formatCurrency(lineTotal(it, flags))}

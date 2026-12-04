@@ -515,6 +515,8 @@ export interface EstimateLineItem {
   // Phase 9 columns (migration 009)
   frequency?: LineItemFrequency | null;
   frequency_discount_pct?: number | null;
+  /** Property labor multiplier the wizard priced this line with (migration 062). */
+  labor_multiplier?: number | null;
   // Phase 13 columns (migration 013)
   is_custom?: boolean;
   billing_mode?: BillingMode | null;
