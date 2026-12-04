@@ -14,6 +14,7 @@ export const USERS = {
   owner: 'owner@lawnwatt-demo.test',
   dispatch: 'dispatch@lawnwatt-demo.test',
   crew: 'mateo@lawnwatt-demo.test',
+  customer: 'wes@lawnwatt-demo.test',
 };
 mkdirSync(SCREENS, { recursive: true });
 mkdirSync(CACHE, { recursive: true });
@@ -52,6 +53,8 @@ export async function phone(browser, { clock = '07:20', geo = { latitude: 46.211
     geolocation: geo, permissions: ['geolocation'],
   });
   if (clock) await ctx.clock.install({ time: todayAt(clock) });
+  // The "Install TLC app" banner was closed on this phone on an earlier visit (the app remembers it here).
+  await ctx.addInitScript(() => { try { window.localStorage.setItem('tlc.pwa.install-dismissed-at', String(Date.now())); } catch {} });
   await guard(ctx);
   return ctx;
 }

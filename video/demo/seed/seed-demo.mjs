@@ -82,10 +82,14 @@ async function wipe() {
     ((await db.from(table).select('id').eq(col, DEMO_COMPANY_ID)).data ?? []).map((r) => r.id);
   const del = async (table, col, values) => {
     if (Array.isArray(values) && values.length === 0) return;
-    const q = db.from(table).delete();
-    const { error } = Array.isArray(values) ? await q.in(col, values) : await q.eq(col, values);
-    if (error && !/does not exist|schema cache/.test(error.message)) {
-      console.error(`✗ wipe ${table}: ${error.message}`); process.exit(1);
+    // Long id lists go in slices: one request URL only holds so many.
+    const slices = Array.isArray(values) ? Array.from({ length: Math.ceil(values.length / 80) }, (_, i) => values.slice(i * 80, i * 80 + 80)) : [values];
+    for (const part of slices) {
+      const q = db.from(table).delete();
+      const { error } = Array.isArray(part) ? await q.in(col, part) : await q.eq(col, part);
+      if (error && !/does not exist|schema cache/.test(error.message)) {
+        console.error(`✗ wipe ${table}: ${error.message}`); process.exit(1);
+      }
     }
   };
   const jobIds = await ids('jobs');
@@ -94,6 +98,12 @@ async function wipe() {
   const estimateIds = await ids('estimates');
   const crewIds = await ids('crews');
   await db.from('clients').update({ primary_measurement_id: null }).eq('company_id', DEMO_COMPANY_ID);
+  const profileIds = await ids('profiles');
+  const portalIds = await ids('portal_users');
+  await del('portal_notifications', 'portal_user_id', portalIds);
+  for (const t of ['messages', 'complaints', 'service_requests', 'portal_users', 'chemical_applications',
+    'chemical_products', 'form_submissions', 'form_templates']) await del(t, 'company_id', DEMO_COMPANY_ID);
+  await del('applicator_licenses', 'profile_id', profileIds);
   await del('route_stops', 'route_id', routeIds);
   for (const t of ['routes', 'notifications', 'activity_log', 'outbound_messages', 'daily_summaries',
     'crew_locations', 'clock_events', 'payments', 'push_subscriptions']) await del(t, 'company_id', DEMO_COMPANY_ID);
@@ -286,6 +296,8 @@ function visit(key, offset, kind, crew, status, startHHMM, extra = {}) {
   return { job, lines };
 }
 
+// Mateo's stops today carry no clock time ("anytime during the workday", the app's default).
+const ANYTIME = !process.argv.includes('--timed');
 const visits = [];
 // Earlier this week (done) and the days ahead (booked).
 const OTHER_DAYS = [
@@ -305,55 +317,176 @@ for (const [offset, list] of OTHER_DAYS) {
 // TODAY, Mateo's Crew: nine stops in the order they were booked (not routed yet).
 ['a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'a9'].forEach((key, i) => {
   const t = 7 * 60 + 30 + i * 50;
-  visits.push(visit(key, 0, key === 'a7' || key === 'a3' ? 'full' : 'mow', crewA, 'scheduled', `${pad(Math.floor(t / 60))}:${pad(t % 60)}`));
+  const v = visit(key, 0, key === 'a7' || key === 'a3' ? 'full' : 'mow', crewA, 'scheduled', `${pad(Math.floor(t / 60))}:${pad(t % 60)}`);
+  if (ANYTIME) { v.job.scheduled_start = null; v.job.scheduled_end = null; }
+  visits.push(v);
 });
-// TODAY, Riley's Crew: already out and working their routed day.
-[['b7', 'complete'], ['b5', 'complete'], ['b6', 'complete'], ['b4', 'in_progress'], ['b1', 'scheduled'], ['b3', 'scheduled'], ['b2', 'scheduled']]
-  .forEach(([key, status], i) => {
-    const t = 7 * 60 + 15 + i * 65;
-    visits.push(visit(key, 0, 'mow', crewB, status, `${pad(Math.floor(t / 60))}:${pad(t % 60)}`, { route_order: i + 1 }));
+// TODAY, Riley's Crew: the early crew (business parks before they open), already out.
+[['b7', 'complete', '06:00'], ['b4', 'complete', '06:35'], ['b3', 'in_progress', '07:00'], ['b6', 'scheduled', '07:45'],
+  ['b1', 'scheduled', '08:40'], ['b5', 'scheduled', '09:35'], ['b2', 'scheduled', '10:40']]
+  .forEach(([key, status, start], i) => {
+    visits.push(visit(key, 0, 'mow', crewB, status, start, { route_order: i + 1 }));
   });
 
-const jobRows = await must('jobs', db.from('jobs').insert(visits.map((v) => v.job)).select('id'));
-await must('job services', db.from('job_services').insert(
-  visits.flatMap((v, i) => v.lines.map((l) => ({ job_id: jobRows[i].id, ...l }))),
-));
-
-// ── invoices + payments (so the home screen shows real dollars) ─────────────
-const INVOICES = [
-  // client, number, issued (day offset), status, paid on (offset | null), lines [desc, qty, unit price]
-  ['a7', 'TLC-1041', -9, 'paid', -2, [['Weekly Mowing (4 visits)', 4, 580], ['Edging (4 visits)', 4, 538.5]]],
-  ['b5', 'TLC-1042', -9, 'paid', -2, [['Weekly Mowing (4 visits)', 4, 668], ['Edging (4 visits)', 4, 578]]],
-  ['a3', 'TLC-1043', -8, 'paid', -1, [['Weekly Mowing (4 visits)', 4, 518.4], ['Fertilization', 1, 1296]]],
-  ['o1', 'TLC-1044', -8, 'paid', -1, [['Weekly Mowing (4 visits)', 4, 771.2]]],
-  ['b1', 'TLC-1045', -7, 'paid', 0, [['Weekly Mowing (4 visits)', 4, 449.6], ['Fertilization', 1, 1124]]],
-  ['a1', 'TLC-1046', -6, 'sent', null, [['Weekly Mowing (4 visits)', 4, 329.6], ['Edging (4 visits)', 4, 406]]],
-  ['o4', 'TLC-1047', -5, 'sent', null, [['Weekly Mowing (4 visits)', 4, 466.4], ['Fertilization', 1, 1166]]],
-  ['b2', 'TLC-1048', -4, 'viewed', null, [['Weekly Mowing (4 visits)', 4, 383.2]]],
-  ['a8', 'TLC-1039', -44, 'overdue', null, [['Weekly Mowing (4 visits)', 4, 309.6], ['Aeration', 1, 185]]],
-];
-for (const [key, number, issued, status, paidOn, lines] of INVOICES) {
-  const subtotal = round2(lines.reduce((s, [, q, p]) => s + q * p, 0));
-  const inv = await must(`invoice ${number}`, db.from('invoices').insert({
-    company_id: DEMO_COMPANY_ID, client_id: client[key].id, invoice_number: number,
-    status: paidOn === null ? status : 'sent',
-    issued_date: ymd(day(issued)), due_date: ymd(day(issued + 30)),
-    subtotal, tax_rate: 0, tax_amount: 0, total: subtotal, amount_paid: 0, balance_due: subtotal,
-    sent_at: day(issued).toISOString(), created_by: person.owner,
-  }).select('id').single());
-  await must(`invoice lines ${number}`, db.from('invoice_line_items').insert(
-    lines.map(([description, quantity, unit_price], i) => ({
-      invoice_id: inv.id, description, quantity, unit_price, sort_order: i,
-    })),
-  ));
-  if (paidOn !== null) {
-    await must(`payment ${number}`, db.from('payments').insert({
-      company_id: DEMO_COMPANY_ID, invoice_id: inv.id, amount: subtotal, method: 'ach',
-      reference_number: `ACH-${number.slice(-4)}`, payment_date: ymd(day(paidOn)), created_by: person.owner,
-    }));
+// ── the season so far: one visit per client per week, back 16 weeks ─────────
+// Gives Analytics, Profitability, Timesheets and the crew charts something real to add up.
+const rnd = (() => { let a = 20261204; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })();
+const crewFor = (key) => (client[key].group === 'B' || key === 'o2' || key === 'o4' ? crewB : crewA);
+/** Minutes a two-person crew really spends on site. Road 88 is the slow, under-priced one. */
+const workMinutes = (key, kind) => Math.round((client[key].turf / 520) * (key === 'o1' ? 1.35 : 1) * (0.9 + rnd() * 0.3) + (kind === 'mow' ? 0 : 25));
+const HISTORY_WEEKS = 16;
+const keys = CLIENTS.map((c) => c[0]);
+for (let offset = -4; offset >= -(HISTORY_WEEKS * 7); offset--) {
+  const d = day(offset);
+  const wd = (d.getDay() + 6) % 7;                       // Mon = 0
+  if (wd > 4) continue;
+  const week = Math.floor(-offset / 7);
+  const clock = { [crewA]: 7 * 60 + 30, [crewB]: 7 * 60 + 30 };
+  keys.forEach((key, i) => {
+    if (i % 5 !== wd) return;
+    const crew = crewFor(key);
+    const t = clock[crew]; clock[crew] += 110;
+    visits.push(visit(key, offset, week % 6 === 0 ? 'full' : 'mow', crew, 'complete', `${pad(Math.floor(t / 60))}:${pad(t % 60)}`));
+  });
+}
+// Real time on site for every finished visit (the clock-ins below use it).
+for (const v of visits) {
+  const key = keys.find((k) => client[k].id === v.job.client_id);
+  v.key = key;
+  v.kind = v.job.title === 'Fertilize' ? 'fert' : v.job.title.startsWith('Mow,') ? 'full' : 'mow';
+  if (key === 'o1') v.job.revenue = 410;                 // an old flat-rate contract that no longer pays
+  if (v.job.status === 'complete') {
+    v.minutes = v.kind === 'fert' ? Math.round(25 + client[key].turf / 2600) : workMinutes(key, v.kind);
+    v.job.actual_end = new Date(new Date(v.job.actual_start).getTime() + v.minutes * 60000).toISOString();
   }
 }
-await db.from('invoice_number_counters').upsert({ company_id: DEMO_COMPANY_ID, last_value: 1048 });
+
+const jobRows = [];
+for (let i = 0; i < visits.length; i += 150) {
+  jobRows.push(...await must('jobs', db.from('jobs').insert(visits.slice(i, i + 150).map((v) => v.job)).select('id')));
+}
+visits.forEach((v, i) => { v.id = jobRows[i].id; });
+const chunked = async (label, table, rows, size = 400) => {
+  for (let i = 0; i < rows.length; i += size) await must(label, db.from(table).insert(rows.slice(i, i + size)));
+};
+await chunked('job services', 'job_services', visits.flatMap((v) => v.lines.map((l) => ({ job_id: v.id, ...l }))));
+const SERVICE_LABEL = { [svc.mow]: 'Weekly Mowing', [svc.edge]: 'Edging', [svc.fert]: 'Fertilization' };
+await chunked('job line items', 'job_line_items', visits.flatMap((v) => v.lines.map((l) => ({
+  job_id: v.id, service_id: l.service_id, description: SERVICE_LABEL[l.service_id], quantity: 1,
+  unit_price: v.key === 'o1' ? round2(410 / v.lines.length) : l.price,
+}))));
+
+// ── what each finished visit cost: materials, equipment, and the crew's clock-ins ──
+// Profit and margin are NOT written here: the database works them out from these rows
+// (recompute_job_profit), exactly as it does when a crew clocks in from the phone.
+const CREW_PEOPLE = { [crewA]: [person.mateo, person.dylan], [crewB]: [person.riley, person.sam] };
+const done = visits.filter((v) => v.job.status === 'complete');
+await chunked('job costs', 'job_cost_entries', done.flatMap((v) => {
+  const hours = round2(v.minutes / 60);
+  const turf = client[v.key].turf;
+  const rows = [
+    { company_id: DEMO_COMPANY_ID, job_id: v.id, category: 'equipment', description: 'Mower + trailer hours', quantity: hours, unit_cost: 38, added_by: person.dispatch, added_at: v.job.actual_end },
+    { company_id: DEMO_COMPANY_ID, job_id: v.id, category: 'material', description: 'Fuel + trimmer line', quantity: 1, unit_cost: round2(6 + turf / 9000), added_by: person.dispatch, added_at: v.job.actual_end },
+  ];
+  if (v.kind !== 'mow') rows.push({ company_id: DEMO_COMPANY_ID, job_id: v.id, category: 'material', description: 'Fertilizer 24-0-11 (50 lb bags)', quantity: Math.ceil(turf / 12500), unit_cost: 34, added_by: person.dispatch, added_at: v.job.actual_end });
+  return rows;
+}));
+const punches = done.flatMap((v) => CREW_PEOPLE[v.job.crew_id].flatMap((profile_id) => [
+  { company_id: DEMO_COMPANY_ID, job_id: v.id, profile_id, event_type: 'clock_in', created_at: v.job.actual_start, distance_from_site_m: Math.round(8 + rnd() * 40), flagged: false },
+  { company_id: DEMO_COMPANY_ID, job_id: v.id, profile_id, event_type: 'clock_out', created_at: v.job.actual_end, distance_from_site_m: Math.round(8 + rnd() * 40), flagged: false },
+]));
+// One punch this week for the office to look at: a clock-in from down the road.
+const flaggedPunch = punches.find((e) => e.profile_id === person.sam && e.event_type === 'clock_in' && e.created_at > day(-3).toISOString());
+if (flaggedPunch) Object.assign(flaggedPunch, { distance_from_site_m: 640, flagged: true, flag_reason: 'Clocked in 640 m from the job site' });
+// The stop Riley's Crew is on right now: clocked in, not out.
+const live = visits.find((v) => v.job.status === 'in_progress');
+if (live) for (const profile_id of CREW_PEOPLE[live.job.crew_id]) {
+  punches.push({ company_id: DEMO_COMPANY_ID, job_id: live.id, profile_id, event_type: 'clock_in', created_at: new Date(Date.now() - 20 * 60000).toISOString(), distance_from_site_m: 14, flagged: false });
+}
+await chunked('clock-ins', 'clock_events', punches, 300);
+
+// ── past route days (drive time per route, for the route-efficiency chart) ──
+const routeDays = new Map();
+for (const v of done) {
+  if (v.job.scheduled_date === ymd(TODAY)) continue;
+  const k = `${v.job.scheduled_date}|${v.job.crew_id}`;
+  const r = routeDays.get(k) ?? { date: v.job.scheduled_date, crew: v.job.crew_id, stops: 0, work: 0 };
+  r.stops += 1; r.work += v.minutes; routeDays.set(k, r);
+}
+await chunked('past routes', 'routes', [...routeDays.values()].map((r) => {
+  const weeksAgo = Math.round((TODAY - new Date(`${r.date}T12:00:00`)) / (7 * 86400000));
+  // Drive time per stop drifts down across the season as routes get optimized.
+  const perStop = 9 + Math.min(weeksAgo, 14) * 0.55 + rnd() * 3;
+  return {
+    company_id: DEMO_COMPANY_ID, crew_id: r.crew, route_date: r.date, status: 'complete',
+    title: `${r.crew === crewA ? "Mateo's Crew" : "Riley's Crew"} · ${r.date}`,
+    total_stops: r.stops, total_job_minutes: r.work, total_drive_minutes: Math.round(perStop * (r.stops + 1)),
+    optimized_at: `${r.date}T14:30:00Z`, created_by: person.dispatch,
+  };
+}));
+
+// ── invoices + payments (so the home screen shows real dollars) ─────────────
+// Each: client, issued (day offset), status, paid on (offset | null), lines [desc, qty, unit price]
+const INVOICES = [
+  ['a7', -9, 'paid', -2, [['Weekly Mowing (4 visits)', 4, 580], ['Edging (4 visits)', 4, 538.5]]],
+  ['b5', -9, 'paid', -2, [['Weekly Mowing (4 visits)', 4, 668], ['Edging (4 visits)', 4, 578]]],
+  ['a3', -8, 'paid', -1, [['Weekly Mowing (4 visits)', 4, 518.4], ['Fertilization', 1, 1296]]],
+  ['o1', -8, 'paid', -1, [['Weekly Mowing (4 visits)', 4, 771.2]]],
+  ['b1', -7, 'paid', 0, [['Weekly Mowing (4 visits)', 4, 449.6], ['Fertilization', 1, 1124]]],
+  ['a1', -6, 'sent', null, [['Weekly Mowing (4 visits)', 4, 329.6], ['Edging (4 visits)', 4, 406]]],
+  ['o4', -5, 'sent', null, [['Weekly Mowing (4 visits)', 4, 466.4], ['Fertilization', 1, 1166]]],
+  ['b2', -4, 'viewed', null, [['Weekly Mowing (4 visits)', 4, 383.2]]],
+  ['a8', -44, 'overdue', null, [['Weekly Mowing (4 visits)', 4, 309.6], ['Aeration', 1, 185]]],
+  // issued this month
+  ['o3', -2, 'paid', 0, [['Weekly Mowing (4 visits)', 4, 352.8], ['Edging (4 visits)', 4, 420]]],
+  ['a5', -1, 'sent', null, [['Weekly Mowing (4 visits)', 4, 151.2], ['Edging (4 visits)', 4, 275]]],
+];
+// The season before that: one invoice per client per month, all paid, so the
+// revenue charts have months to draw. Offsets are days before today.
+const dayOfMonthOffset = (monthsBack, dom) => {
+  const d = new Date(TODAY.getFullYear(), TODAY.getMonth() - monthsBack, dom, 12);
+  return Math.round((d - TODAY) / 86400000);
+};
+const recent = new Set(INVOICES.filter((r) => r[1] > -40).map((r) => r[0]));
+for (let back = 1; back <= 6; back++) {
+  keys.forEach((key, i) => {
+    if (back === 1 && (recent.has(key) || key === 'a8')) return;   // already billed above
+    if (back === 2 && key === 'a8') return;                        // that one is the overdue invoice
+    const turf = client[key].turf;
+    const issued = dayOfMonthOffset(back, 3 + (i % 14));
+    const lines = key === 'o1'
+      ? [['Grounds care, flat monthly rate (4 visits)', 4, 410]]
+      : [['Weekly Mowing (4 visits)', 4, mowPrice(turf)], ['Edging (4 visits)', 4, round2(edgeFt(turf) * 0.5)]];
+    if (back % 2 === 0 && turf > 20000 && key !== 'o1') lines.push(['Fertilization', 1, fertPrice(turf)]);
+    INVOICES.push([key, issued, 'paid', issued + 9 + (i % 11), lines]);
+  });
+}
+INVOICES.sort((x, y) => x[1] - y[1]);
+const FIRST_NUMBER = 1051 - INVOICES.length + 1;
+const invSpecs = INVOICES.map(([key, issued, status, paidOn, lines], i) => ({
+  key, issued, status, paidOn, lines, number: `TLC-${String(FIRST_NUMBER + i).padStart(4, '0')}`,
+  subtotal: round2(lines.reduce((sum, [, q, p]) => sum + q * p, 0)),
+}));
+const invRows = await must('invoices', db.from('invoices').insert(invSpecs.map((v) => ({
+  company_id: DEMO_COMPANY_ID, client_id: client[v.key].id, invoice_number: v.number,
+  status: v.paidOn === null ? v.status : 'sent',
+  issued_date: ymd(day(v.issued)), due_date: ymd(day(v.issued + 30)),
+  subtotal: v.subtotal, tax_rate: 0, tax_amount: 0, total: v.subtotal, amount_paid: 0, balance_due: v.subtotal,
+  sent_at: day(v.issued).toISOString(), created_by: person.owner,
+}))).select('id, invoice_number'));
+const invId = Object.fromEntries(invRows.map((r) => [r.invoice_number, r.id]));
+await chunked('invoice lines', 'invoice_line_items', invSpecs.flatMap((v) => v.lines.map(([description, quantity, unit_price], i) => ({
+  invoice_id: invId[v.number], description, quantity, unit_price, sort_order: i,
+}))));
+await chunked('payments', 'payments', invSpecs.filter((v) => v.paidOn !== null).map((v) => ({
+  company_id: DEMO_COMPANY_ID, invoice_id: invId[v.number], amount: v.subtotal, method: 'ach',
+  reference_number: `ACH-${v.number.slice(-4)}`, payment_date: ymd(day(v.paidOn)), created_by: person.owner,
+})), 100);
+// Recording a payment stamps the invoice "paid now"; put each one back on the day it was really paid.
+for (const v of invSpecs.filter((x) => x.paidOn !== null)) {
+  await must('paid date', db.from('invoices').update({ paid_at: day(v.paidOn).toISOString() }).eq('id', invId[v.number]));
+}
+await db.from('invoice_number_counters').upsert({ company_id: DEMO_COMPANY_ID, last_value: 1051 });
 
 // ── a few proposals already in the pipeline ─────────────────────────────────
 const PROPOSALS = [
@@ -376,7 +509,128 @@ for (const [key, title, status, created] of PROPOSALS) {
   ]));
 }
 
+// ── chemical log (WSDA-style application records) ───────────────────────────
+// Product names, makers, registration and license numbers are invented.
+const products = await must('chemical products', db.from('chemical_products').insert([
+  { company_id: DEMO_COMPANY_ID, name: 'Basin Green 24-0-11 Slow Release', manufacturer: 'Basin Turf Supply (demo)', product_type: 'fertilizer', active_ingredient: 'Nitrogen 24%, potash 11%', default_rate: 4.2, rate_unit: 'lb / 1,000 sq ft', reentry_interval_hours: 0, is_active: true },
+  { company_id: DEMO_COMPANY_ID, name: 'Clearfield Broadleaf Selective', manufacturer: 'Basin Turf Supply (demo)', product_type: 'herbicide', epa_registration_number: 'DEMO-0000-01', active_ingredient: '2,4-D + dicamba', default_rate: 1.5, rate_unit: 'oz / gal', reentry_interval_hours: 24, is_active: true },
+  { company_id: DEMO_COMPANY_ID, name: 'GrubStop G Granular', manufacturer: 'Rattlesnake Ridge Ag (demo)', product_type: 'insecticide', epa_registration_number: 'DEMO-0000-02', active_ingredient: 'Imidacloprid 0.5%', default_rate: 1.8, rate_unit: 'lb / 1,000 sq ft', reentry_interval_hours: 12, is_active: true },
+  { company_id: DEMO_COMPANY_ID, name: 'Iron Moss Control', manufacturer: 'Rattlesnake Ridge Ag (demo)', product_type: 'other', active_ingredient: 'Ferrous sulfate', default_rate: 5, rate_unit: 'lb / 1,000 sq ft', reentry_interval_hours: 4, is_active: true },
+]).select('id, name, reentry_interval_hours'));
+const product = (prefix) => products.find((x) => x.name.startsWith(prefix));
+await must('licenses', db.from('applicator_licenses').insert([
+  { profile_id: person.mateo, license_number: 'DEMO-48213', license_type: 'Commercial Applicator', state: 'WA', issued_date: '2024-02-01', expiration_date: '2027-12-31' },
+  { profile_id: person.riley, license_number: 'DEMO-51907', license_type: 'Commercial Applicator', state: 'WA', issued_date: '2025-03-15', expiration_date: '2027-12-31' },
+]));
+const fertVisits = done.filter((v) => v.kind !== 'mow' && v.job.scheduled_date >= ymd(day(-45)));
+const WEATHER = ['Overcast', 'Clear', 'Light fog', 'Partly cloudy'];
+const applications = fertVisits.map((v, i) => {
+  const c = CLIENTS.find((row) => row[0] === v.key);
+  const applied = new Date(new Date(v.job.actual_start).getTime() + 12 * 60000);
+  const pr = product('Basin Green');
+  return {
+    company_id: DEMO_COMPANY_ID, job_id: v.id, client_id: client[v.key].id, product_id: pr.id,
+    applicator_id: v.job.crew_id === crewA ? person.mateo : person.riley, applied_at: applied.toISOString(),
+    target_pest: 'Fall turf feeding', area_treated_sqft: c[8], amount_applied: round2((c[8] / 1000) * 4.2), amount_unit: 'lb',
+    weather_temp_f: 39 + (i % 9), weather_wind_mph: 2 + (i % 6), weather_conditions: WEATHER[i % 4],
+    site_address: `${c[3]}, ${c[4]}`, reentry_until: applied.toISOString(),
+  };
+});
+// Two spot sprays this week, so the log is not all fertilizer.
+for (const [key, off, who] of [['a2', -2, person.mateo], ['b5', -1, person.riley]]) {
+  const c = CLIENTS.find((row) => row[0] === key);
+  const applied = new Date(day(off)); applied.setHours(13, 20, 0, 0);
+  const pr = product('Clearfield');
+  applications.push({
+    company_id: DEMO_COMPANY_ID, client_id: client[key].id, product_id: pr.id, applicator_id: who, applied_at: applied.toISOString(),
+    target_pest: 'Broadleaf weeds in turf', area_treated_sqft: 6500, amount_applied: 18, amount_unit: 'oz', dilution_rate: '1.5 oz / gal',
+    total_solution_gallons: 12, weather_temp_f: 44, weather_wind_mph: 4, weather_conditions: 'Clear', site_address: `${c[3]}, ${c[4]}`,
+    reentry_until: new Date(applied.getTime() + 24 * 3600000).toISOString(),
+  });
+}
+await chunked('chemical applications', 'chemical_applications', applications);
+
+// ── checklists and sign-offs ────────────────────────────────────────────────
+const forms = await must('form templates', db.from('form_templates').insert([
+  { company_id: DEMO_COMPANY_ID, name: 'Pre-Job Safety Check', description: 'Two minutes before the mowers come off the trailer.', trigger: 'pre_job', service_categories: [], is_active: true, fields: [
+    { id: 'ppe', type: 'yes_no', label: 'Eye, ear and foot protection on?', required: true },
+    { id: 'guards', type: 'yes_no', label: 'Mower guards and chute in place?', required: true },
+    { id: 'heads', type: 'yes_no', label: 'Sprinkler heads and valve boxes spotted?' },
+    { id: 'hazards', type: 'textarea', label: 'Anything unusual on site?' },
+  ] },
+  { company_id: DEMO_COMPANY_ID, name: 'Post-Mow Quality Check', description: 'Walk the property before you pull away.', trigger: 'post_job', service_categories: ['mowing', 'edging'], is_active: true, fields: [
+    { id: 'stripes', type: 'rating', label: 'Cut quality', required: true },
+    { id: 'walks', type: 'yes_no', label: 'Clippings blown off walks and curbs?', required: true },
+    { id: 'gates', type: 'yes_no', label: 'Gates latched?', required: true },
+    { id: 'notes', type: 'textarea', label: 'Notes for the office' },
+  ] },
+  { company_id: DEMO_COMPANY_ID, name: 'Fertilizer Application Record', description: 'Rate, spreader setting and flags posted.', trigger: 'post_job', service_categories: ['fertilization'], is_active: true, fields: [
+    { id: 'setting', type: 'number', label: 'Spreader setting', required: true },
+    { id: 'flags', type: 'yes_no', label: 'Application flags posted?', required: true },
+    { id: 'swept', type: 'yes_no', label: 'Granules swept off hard surfaces?', required: true },
+  ] },
+  { company_id: DEMO_COMPANY_ID, name: 'Customer Walk-Through Sign-off', description: 'For one-time projects and the first visit of the season.', trigger: 'customer_signoff', service_categories: [], is_active: true, fields: [
+    { id: 'happy', type: 'radio', label: 'How does everything look?', choices: ['Great', 'Fine', 'Needs another look'], required: true },
+    { id: 'comment', type: 'textarea', label: 'Comments' },
+    { id: 'sign', type: 'signature', label: 'Signature', required: true },
+  ] },
+]).select('id, name'));
+const formId = (prefix) => forms.find((f) => f.name.startsWith(prefix)).id;
+const thisWeekDone = done.filter((v) => v.job.scheduled_date >= ymd(day(-4)));
+await chunked('form submissions', 'form_submissions', thisWeekDone.flatMap((v, i) => {
+  const who = CREW_PEOPLE[v.job.crew_id][0];
+  const rows = [{ company_id: DEMO_COMPANY_ID, template_id: formId('Pre-Job'), job_id: v.id, client_id: v.job.client_id, submitted_by: who,
+    responses: { ppe: true, guards: true, heads: true, hazards: '' }, submitted_at: v.job.actual_start }];
+  if (v.kind !== 'fert') rows.push({ company_id: DEMO_COMPANY_ID, template_id: formId('Post-Mow'), job_id: v.id, client_id: v.job.client_id, submitted_by: who,
+    responses: { stripes: 4 + (i % 2), walks: true, gates: true, notes: '' }, submitted_at: v.job.actual_end });
+  return rows;
+}));
+
+// ── job templates ───────────────────────────────────────────────────────────
+await must('job templates', db.from('job_templates').insert([
+  ['a7', 'Weekly mow + edge', svc.mow, 'Weekly Mow + Edge', 100, crewA, 41, [['Weekly Mowing', 1, 580], ['Edging', 1, 538.5]]],
+  ['b5', 'Weekly mow + edge', svc.mow, 'Weekly Mow + Edge', 80, crewB, 38, [['Weekly Mowing', 1, 668], ['Edging', 1, 578]]],
+  ['a3', 'Spring start-up: aerate + first cut', svc.aerate, 'Aerate + First Cut', 150, crewA, 6, [['Aeration', 1, 185], ['Weekly Mowing', 1, 518.4]]],
+  ['o1', 'Fall fertilizer round', svc.fert, 'Fertilize', 65, crewB, 4, [['Fertilization', 1, 1928]]],
+  ['b1', 'Sprinkler blow-out', svc.blowout, 'Sprinkler Blow-Out', 60, crewB, 2, [['Sprinkler Blow-Out', 1, 85]]],
+].map(([key, name, service_id, title, minutes, crew, used, items]) => ({
+  company_id: DEMO_COMPANY_ID, client_id: client[key].id, name, service_id, title,
+  estimated_duration_minutes: minutes, default_crew_id: crew, times_used: used, last_used_at: day(-(used % 9) - 1).toISOString(),
+  default_line_items: items.map(([description, quantity, unit_price]) => ({ description, quantity, unit_price })),
+  created_by: person.dispatch,
+}))));
+
+// ── customer portal: one customer login, a few requests, an issue, a conversation ──
+const portalEmail = `wes@${EMAIL_DOMAIN}`;
+const { data: portalAuth, error: portalErr } = await db.auth.admin.createUser({
+  email: portalEmail, password: PASSWORD, email_confirm: true, user_metadata: { full_name: 'Wes Calloway' },
+});
+if (portalErr) { console.error(`✗ portal user: ${portalErr.message}`); process.exit(1); }
+await must('portal profile', db.from('profiles').upsert({ id: portalAuth.user.id, company_id: DEMO_COMPANY_ID, full_name: 'Wes Calloway', role: 'customer', is_active: true }));
+await must('portal user', db.from('portal_users').upsert({ id: portalAuth.user.id, client_id: client.a7.id, company_id: DEMO_COMPANY_ID, full_name: 'Wes Calloway', phone: '509-555-0107' }));
+const ago = (hours) => new Date(Date.now() - hours * 3600000).toISOString();
+await must('service requests', db.from('service_requests').insert([
+  { company_id: DEMO_COMPANY_ID, client_id: client.a7.id, portal_user_id: portalAuth.user.id, type: 'new_service', service_id: svc.aerate, title: 'Add spring aeration for the common areas', description: 'The board approved it last night. Any week in March works.', preferred_date: ymd(day(96)), status: 'pending', created_at: ago(2) },
+  { company_id: DEMO_COMPANY_ID, client_id: client.b2.id, type: 'reschedule', title: 'Move next visit to Thursday', description: 'We have an event on the lawn Friday morning.', preferred_date: ymd(day(6)), status: 'pending', created_at: ago(19) },
+  { company_id: DEMO_COMPANY_ID, client_id: client.o3.id, type: 'quote_request', service_id: svc.mulch, title: 'Quote for fresh bark in the entry beds', description: 'Both entrances, about the same as last year.', status: 'reviewing', created_at: ago(44) },
+]));
+await must('complaints', db.from('complaints').insert([
+  { company_id: DEMO_COMPANY_ID, client_id: client.b5.id, title: 'Sprinkler head clipped by the north gate', description: 'It is spraying sideways across the walk. Not urgent, the system is off for winter.', severity: 'low', status: 'open', created_at: ago(26) },
+]));
+await must('messages', db.from('messages').insert([
+  { company_id: DEMO_COMPANY_ID, client_id: client.a7.id, sender_type: 'portal_user', sender_id: portalAuth.user.id, body: 'Morning! Can the crew skip the strip behind the clubhouse on Friday? We are pouring a new walkway there.', created_at: ago(20), read_at: ago(19.5) },
+  { company_id: DEMO_COMPANY_ID, client_id: client.a7.id, sender_type: 'admin', sender_id: person.dispatch, body: "No problem. I've added a note to Friday's visit so Mateo's crew stays clear of it.", created_at: ago(19.4), read_at: ago(19) },
+  { company_id: DEMO_COMPANY_ID, client_id: client.a7.id, sender_type: 'portal_user', sender_id: portalAuth.user.id, body: 'Perfect, thank you. The fall cleanup looked great, by the way.', created_at: ago(1.5) },
+]));
+
+// The analytics pages read summary views; rebuild them from the rows above.
+{
+  const { error } = await db.rpc('refresh_analytics');
+  if (error) console.warn(`  (analytics views not refreshed: ${error.message})`);
+}
+
 console.log(`✓ demo company seeded on ${url}`);
 console.log(`  route day (today): ${ymd(TODAY)}   clients: ${CLIENTS.length}   visits this week: ${visits.length}`);
 console.log(`  logins (password ${PASSWORD}):`);
 for (const p of PEOPLE.slice(0, 3)) console.log(`    ${p.role.padEnd(10)} ${p.email}`);
+console.log(`    customer   ${portalEmail}`);

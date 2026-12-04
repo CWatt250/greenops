@@ -1,7 +1,8 @@
 // Measure → proposal, on the real app. Usage: node 01-measure.mjs [--until plaza]
-import { launch, desktop, login, shot, rect, record, mapSettled, report, sleep, dismissBanners, typeFrames } from './lib.mjs';
+import { launch, desktop, phone, login, shot, rect, record, mapSettled, report, sleep, dismissBanners, typeFrames } from './lib.mjs';
 const UNTIL = process.argv.includes('--until') ? process.argv[process.argv.indexOf('--until') + 1] : null;
 const b = await launch(); const ctx = await desktop(b); const page = await ctx.newPage();
+await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
 await login(page, 'owner');
 
 // The search lands on Knight St; the plaza lawn is one block north-east. Zoom out one
@@ -149,6 +150,67 @@ prop.reviewText = (await page.locator('main').innerText()).replace(/\n+/g, ' | '
 prop.annual = await rect(page.locator('text=/^annual value$/i').first().locator('xpath=..'));
 await shot(page, 'p03-review');
 await shot(page, 'p03-review-full', { fullPage: true });
+// ── send it → share link → the customer signs on their own phone ─────────────
+const send = page.getByRole('button', { name: /send to client/i });
+await send.scrollIntoViewIfNeeded(); await sleep(400);
+prop.sendButton = await rect(send);
+await shot(page, 'p03b-send');
+await send.click();
+await page.waitForURL(/\/dashboard\/proposals\/[0-9a-f-]{36}$/, { timeout: 30000 }); await sleep(3500); await dismissBanners(page);
+await page.evaluate(() => window.scrollTo(0, 0)); await sleep(300);
+const link = page.getByRole('button', { name: /create link/i });
+prop.linkButton = await rect(link);
+prop.detailText = (await page.locator('main').innerText()).replace(/\n+/g, ' | ').slice(0, 500);
+await shot(page, 'p04-detail');
+const shared = page.waitForResponse((r) => r.request().method() === 'POST' && /share|link|public/i.test(r.url()), { timeout: 20000 });
+await link.click();
+const linkUrl = (await (await shared).json()).url;
+const token = linkUrl.match(/\/p\/([a-f0-9]{32})/)[1];
+await sleep(900);
+const toast = page.getByText(/public link/i).first();
+prop.linkToast = { rect: await rect(toast).catch(() => null), text: (await toast.textContent().catch(() => '')).trim().replace(token, '…') };
+await shot(page, 'p05-link');
+
+const cctx = await phone(b, { clock: '07:40' }); const cu = await cctx.newPage();
+await cu.goto(`/p/${token}`); await sleep(3500);          // local app only: never the copied production-style host
+const q = { text: (await cu.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 900) };
+q.pageHeight = await cu.evaluate(() => document.documentElement.scrollHeight);
+await shot(cu, 'q01-proposal');
+await shot(cu, 'q01-proposal-long', { fullPage: true });
+const pad = cu.locator('canvas').first();
+await pad.scrollIntoViewIfNeeded(); await sleep(500);
+const nameBox = cu.getByPlaceholder(/type your full name/i);
+const accept = cu.getByRole('button', { name: /accept & sign/i });
+await accept.scrollIntoViewIfNeeded(); await sleep(500);
+q.scrollY = await cu.evaluate(() => window.scrollY);
+const pr = await rect(pad);
+q.pad = pr; q.name = await rect(nameBox); q.accept = await rect(accept);
+await shot(cu, 'q02-sign-0');
+const sig = [[0.08, 0.60], [0.14, 0.28], [0.19, 0.74], [0.25, 0.34], [0.30, 0.62], [0.38, 0.46], [0.44, 0.66], [0.52, 0.38], [0.60, 0.62], [0.70, 0.42], [0.80, 0.58], [0.92, 0.46]];
+await cu.mouse.move(pr.x + pr.w * sig[0][0], pr.y + pr.h * sig[0][1]); await cu.mouse.down();
+for (const [fx, fy] of sig.slice(1)) { await cu.mouse.move(pr.x + pr.w * fx, pr.y + pr.h * fy, { steps: 6 }); await sleep(30); }
+await cu.mouse.up(); await sleep(500);
+q.signaturePath = sig;
+await shot(cu, 'q02-sign-1');
+q.typing = await typeFrames(cu, nameBox, 'Dana Whitfield', 'q03-type', { every: 2, pad: { x: -4, y: -4, w: 8, h: 8 } });
+await shot(cu, 'q03-signed');
+await accept.click();
+await cu.getByText(/accepted|thank you/i).first().waitFor({ timeout: 20000 }); await sleep(1500);
+q.acceptedText = (await cu.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 400);
+q.acceptedScroll = await cu.evaluate(() => window.scrollY);
+await shot(cu, 'q04-accepted');
+await cu.evaluate(() => window.scrollTo(0, 0)); await sleep(400);
+await shot(cu, 'q04-accepted-top');
+record('customer', q);
+
+// back in the office: the proposal now reads Accepted, with who signed
+await page.reload(); await sleep(3500);
+await page.evaluate(() => window.scrollTo(0, 0)); await sleep(300);
+const trail = page.getByText(/signed by/i).first();
+prop.accepted = { text: (await page.locator('main').innerText()).replace(/\n+/g, ' | ').slice(0, 600), trail: await rect(trail).catch(() => null) };
+prop.statusBadge = await rect(page.getByText(/^accepted$/i).first()).catch(() => null);
+await shot(page, 'p06-accepted');
+await shot(page, 'p06-accepted-full', { fullPage: true });
 record('proposal', prop);
 console.log(JSON.stringify(prop).slice(0, 3500));
 report(); await b.close();
