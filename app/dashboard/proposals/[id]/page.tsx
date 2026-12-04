@@ -7,7 +7,7 @@ import { ChevronLeft } from 'lucide-react';
 import { ProposalActions } from '@/components/proposals/proposal-actions';
 import { ProposalResponseTrail } from '@/components/proposals/proposal-response-trail';
 import { formatCurrency, formatDate, cn } from '@/lib/utils';
-import { FREQUENCY_LABELS } from '@/lib/proposal-pricing';
+import { FREQUENCY_LABELS, formatUnitPrice } from '@/lib/proposal-pricing';
 import type { Estimate, EstimateLineItem, EstimateStatus } from '@/types';
 
 const STATUS_COLORS: Record<EstimateStatus, string> = {
@@ -176,7 +176,7 @@ export default async function ProposalDetailPage({ params }: Props) {
                   <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">
                     {isMonthly
                       ? `${formatCurrency(Number(li.monthly_rate ?? 0))} / mo`
-                      : `${Number(li.quantity)}${li.unit ? ' ' + li.unit : ''} × ${formatCurrency(Number(li.unit_price))}`}
+                      : `${Number(li.quantity)}${li.unit ? ' ' + li.unit : ''} × ${formatUnitPrice(Number(li.unit_price))}`}
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums font-semibold">
                     {formatCurrency(total)}
