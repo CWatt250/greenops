@@ -29,6 +29,10 @@ export type JobCardJob = Job & {
 
 interface Props {
   job: JobCardJob;
+  /** Time to print beside the stop number ("HH:MM:SS"). The Today screen
+   *  passes the dispatched route's estimated arrival when the job is on one;
+   *  left out, the card shows the job's booked start. */
+  stopTime?: string | null;
   stopNumber: number;
   totalStops: number;
   /** Index 0 (first stop) shows "X min from HQ"; otherwise "from previous". */
@@ -43,7 +47,7 @@ interface Props {
 
 function formatTime(t?: string | null): string | null {
   if (!t) return null;
-  // scheduled_start is "HH:MM:SS" — convert to "8:00 AM"
+  // A Postgres time, "HH:MM:SS" — convert to "8:00 AM"
   const [hStr, mStr] = t.split(':');
   const h = Number(hStr);
   const m = Number(mStr ?? 0);
@@ -66,6 +70,7 @@ function getCurrentPosition(): Promise<GeolocationPosition | null> {
 
 export function JobCard({
   job,
+  stopTime,
   stopNumber,
   totalStops,
   fromLabel,
@@ -80,7 +85,7 @@ export function JobCard({
   const client = job.client ?? null;
   const driveMin = job.drive_minutes_from_previous;
   const driveMi = job.drive_distance_miles_from_previous;
-  const timeLabel = formatTime(job.scheduled_start);
+  const timeLabel = formatTime(stopTime === undefined ? job.scheduled_start : stopTime);
 
   // Heads-up text: collapse internal job notes + customer access notes into
   // a single warning row when present.

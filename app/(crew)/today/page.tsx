@@ -12,6 +12,7 @@ import { EndOfDay } from '@/components/crew/end-of-day';
 import { TodayFocusScroller } from '@/components/crew/today-focus-scroller';
 import { BroadcastBanner } from '@/components/crew/broadcast-banner';
 import { formatDate } from '@/lib/utils';
+import { fetchRouteStopTimes, stopTimeForJob } from '@/lib/route-times';
 import { CalendarDays, CheckCircle2, Truck } from 'lucide-react';
 import type { Job } from '@/types';
 
@@ -112,22 +113,28 @@ export default async function TodayPage() {
   }
 
   // Jobs for today, scoped to the worker's crews. Drive order if present,
-  // else fall back to scheduled_start.
-  const { data: jobs } = await supabase
-    .from('jobs')
-    .select(`
-      *,
-      client:clients(
-        id, name, service_address, service_city, service_state, service_zip,
-        latitude, longitude, phone, access_notes, gate_code
-      )
-    `)
-    .eq('company_id', profile.company_id)
-    .eq('scheduled_date', today)
-    .not('status', 'in', '("cancelled")')
-    .in('crew_id', crewIds)
-    .order('route_order', { ascending: true, nullsFirst: false })
-    .order('scheduled_start', { ascending: true, nullsFirst: false });
+  // else fall back to scheduled_start. Fetched together with the stop times
+  // of today's dispatched routes: a dispatched stop shows the route's
+  // estimated arrival, which follows the stop order, instead of the time the
+  // job was booked for (see lib/route-times.ts).
+  const [{ data: jobs }, stopTimes] = await Promise.all([
+    supabase
+      .from('jobs')
+      .select(`
+        *,
+        client:clients(
+          id, name, service_address, service_city, service_state, service_zip,
+          latitude, longitude, phone, access_notes, gate_code
+        )
+      `)
+      .eq('company_id', profile.company_id)
+      .eq('scheduled_date', today)
+      .not('status', 'in', '("cancelled")')
+      .in('crew_id', crewIds)
+      .order('route_order', { ascending: true, nullsFirst: false })
+      .order('scheduled_start', { ascending: true, nullsFirst: false }),
+    fetchRouteStopTimes(supabase, { date: today, companyId: profile.company_id, crewIds }),
+  ]);
   const todayJobs = (jobs ?? []) as JobWithClient[];
 
   // Shift state from clock_events (migration 038 expanded the check).
@@ -274,6 +281,7 @@ export default async function TodayPage() {
               ?? null,
           }}
           jobs={todayJobs as unknown as MorningBriefJob[]}
+          firstStopTime={todayJobs[0] ? stopTimeForJob(todayJobs[0], stopTimes).start : null}
           crews={crewSummaries}
           lateStart={lateStart}
         />
@@ -348,6 +356,7 @@ export default async function TodayPage() {
                     <JobCard
                       key={job.id}
                       job={job}
+                      stopTime={stopTimeForJob(job, stopTimes).start}
                       stopNumber={stopNumber}
                       totalStops={totalStops}
                       fromLabel={i === 0 ? 'hq' : 'previous'}

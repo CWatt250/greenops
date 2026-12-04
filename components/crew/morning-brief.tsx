@@ -36,6 +36,10 @@ interface Props {
   weather: { lat: number | null; lng: number | null; city: string | null };
   /** Today's jobs in drive-optimal order. */
   jobs: MorningBriefJob[];
+  /** Time to show for the first stop ("HH:MM:SS"): the dispatched route's
+   *  estimated arrival when there is one. Left out, the first job's booked
+   *  start is used. */
+  firstStopTime?: string | null;
   /** One entry per crew the worker is on. */
   crews: CrewSummary[];
   /** True when called after 5pm with no completed jobs (copy adjusts). */
@@ -110,6 +114,7 @@ export function MorningBrief({
   todayDate,
   weather,
   jobs,
+  firstStopTime,
   crews,
   lateStart,
 }: Props) {
@@ -130,7 +135,8 @@ export function MorningBrief({
 
   // Quick stats
   const firstJob = jobs[0];
-  const firstStopLabel = firstJob ? formatTime(firstJob.scheduled_start) : null;
+  const firstStopStart = firstStopTime === undefined ? firstJob?.scheduled_start : firstStopTime;
+  const firstStopLabel = firstJob ? formatTime(firstStopStart) : null;
   const firstStopClient = firstJob?.client?.name ?? null;
   const totalDriveMin = jobs.reduce(
     (sum, j) => sum + Math.max(0, j.drive_minutes_from_previous ?? 0),
@@ -138,12 +144,12 @@ export function MorningBrief({
   );
   const totalWorkMin = Math.max(jobs.length * 30, 0); // 30m placeholder when est. duration not on the row
 
-  // Depart-HQ time = first job's scheduled_start MINUS its drive_minutes_from_previous
+  // Depart-HQ time = the first stop's start MINUS its drive_minutes_from_previous
   // (which, for stop #1 in drive order, is HQ → first stop).
   const departHQ = (() => {
-    if (!firstJob?.scheduled_start) return null;
+    if (!firstJob || !firstStopStart) return null;
     const driveFromHQ = firstJob.drive_minutes_from_previous ?? 0;
-    return subtractMinutesFromHHMM(firstJob.scheduled_start, driveFromHQ);
+    return subtractMinutesFromHHMM(firstStopStart, driveFromHQ);
   })();
 
   // Heads-up flags from notes + customer access fields
