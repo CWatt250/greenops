@@ -47,7 +47,8 @@ export function timeOfDayToEpochSeconds(
 // the priority order documented in the audit:
 //   1. jobs.estimated_duration_minutes (explicit override on the job row)
 //   2. scheduled_end − scheduled_start (when both `time`s are set)
-//   3. sum of job_services durations × quantity (the services spine)
+//   3. sum of job_services planned minutes (the services spine): see
+//      jobServiceMinutes() for when a row's quantity multiplies its duration
 //   4. sum of legacy line-item services' estimated_duration_minutes
 //   5. category default for the dominant service
 //   6. 30-minute fallback (and warn so we can spot un-tagged jobs)
@@ -73,13 +74,16 @@ export interface DurationSource {
   scheduled_start?: string | null;
   scheduled_end?: string | null;
   /** The services spine (migration 043). Preferred source: each row carries an
-   *  explicit per-unit duration that VROOM multiplies by quantity. */
+   *  explicit duration, multiplied by the row's quantity only when that
+   *  quantity is a count (see jobServiceMinutes). Select `service.unit` so the
+   *  resolver can tell a count from a measurement. */
   job_services?: Array<{
     duration_minutes?: number | null;
     quantity?: number | null;
     service?: {
       estimated_duration_minutes?: number | null;
       category?: string | null;
+      unit?: string | null;
     } | null;
   }> | null;
   /** Legacy fallback for jobs created before the services spine existed. */
@@ -89,6 +93,63 @@ export interface DurationSource {
       category?: string | null;
     } | null;
   }> | null;
+}
+
+// ---------------------------------------------------------------------------
+// When does a service row's quantity multiply its duration?
+// ---------------------------------------------------------------------------
+// job_services.quantity is the BILLING quantity (price × quantity is the line
+// total). It is a work multiplier only when it counts pieces of work done on
+// the visit: 3 trees × 30 min = 90 min. A proposal built from the Measure tool
+// carries the lawn's square feet or the edging's linear feet as the quantity
+// (Weekly Mowing 88,816 sq ft at $0.008, Edging 491 ft at $0.50), and
+// multiplying the catalog's per-visit duration by that planned tens of
+// thousands of hours for one stop.
+//
+// The rule is applied here, on the READ side, so rows that are already saved
+// come out right without a data migration:
+//   1. A row whose catalog service is priced by area or volume
+//      (services.unit per_sqft or per_yard) takes its duration ONCE per visit,
+//      whatever the quantity.
+//   2. Any other row (per_unit, flat, per_visit, per_hour, or a custom row
+//      with no catalog service) multiplies by its quantity while the quantity
+//      is small enough to be a count: at most MAX_COUNT_QUANTITY.
+//   3. A larger quantity is a measurement entered on a row that is not priced
+//      by area (the catalog prices Edging "per unit" at $0.50 a foot, so 491
+//      is feet, not pieces). It also takes its duration once.
+// job_services has no unit column and does not keep the proposal line's unit
+// text, so a short measured length on a per-unit row (say 40 ft) still reads
+// as a count. Type a duration on the job to override it.
+
+/** The largest quantity still read as a count of pieces of work (trees,
+ *  shrubs, sprinkler heads). Above this the quantity is a measurement. */
+export const MAX_COUNT_QUANTITY = 50;
+
+/** `services.unit` values that measure the property instead of counting
+ *  pieces of work. */
+const MEASURED_UNITS = new Set(['per_sqft', 'per_yard']);
+
+/** True when a `services.unit` value measures the property (area, volume).
+ *  Also accepts the spaced form the proposal wizard writes ("per sqft"). */
+export function isMeasuredUnit(unit: string | null | undefined): boolean {
+  if (!unit) return false;
+  return MEASURED_UNITS.has(unit.trim().toLowerCase().replace(/\s+/g, '_'));
+}
+
+/** Planned on-site minutes for one job_services row: its duration, multiplied
+ *  by the quantity only when the quantity is a count (rule above). Returns 0
+ *  when the row has no duration. */
+export function jobServiceMinutes(row: {
+  duration_minutes?: number | null;
+  quantity?: number | null;
+  /** `services.unit` of the row's catalog service, when it has one. */
+  unit?: string | null;
+}): number {
+  const d = row.duration_minutes;
+  if (typeof d !== 'number' || !(d > 0)) return 0;
+  const qty = typeof row.quantity === 'number' && row.quantity > 0 ? row.quantity : 1;
+  const isCount = !isMeasuredUnit(row.unit) && qty <= MAX_COUNT_QUANTITY;
+  return isCount ? d * qty : d;
 }
 
 function parseTimeOfDayMinutes(s: string | null | undefined): number | null {
@@ -115,7 +176,8 @@ export function resolveJobDurationMinutes(
   const end = parseTimeOfDayMinutes(job.scheduled_end);
   if (start !== null && end !== null && end > start) return end - start;
 
-  // 3. Sum of job_services durations × quantity (the services spine).
+  // 3. Sum of job_services planned minutes (the services spine). A row's
+  //    quantity multiplies its duration only when it is a count.
   const jobServices = job.job_services ?? [];
   let svcSum = 0;
   for (const js of jobServices) {
@@ -134,8 +196,11 @@ export function resolveJobDurationMinutes(
         );
       }
     }
-    const qty = typeof js.quantity === 'number' && js.quantity > 0 ? js.quantity : 1;
-    if (typeof d === 'number' && d > 0) svcSum += d * qty;
+    svcSum += jobServiceMinutes({
+      duration_minutes: d,
+      quantity: js.quantity,
+      unit: js.service?.unit,
+    });
   }
   if (svcSum > 0) return svcSum;
 

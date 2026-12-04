@@ -123,6 +123,7 @@ export function JobForm({
       duration_minutes: s.duration_minutes ?? null,
       price: Number(s.price ?? 0),
       notes: s.notes ?? null,
+      unit: s.service?.unit ?? null,
       _key: s.id || crypto.randomUUID(),
     }))
   );
@@ -178,6 +179,7 @@ export function JobForm({
         job_services: serviceItems.map((s) => ({
           duration_minutes: s.duration_minutes,
           quantity: s.quantity,
+          service: { unit: s.unit },
         })),
       },
       { jobTitle: initialData?.title ?? '(new job)' },
