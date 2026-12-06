@@ -194,6 +194,22 @@
     overflow-x: hidden;
     max-width: 100%;
   }
+  /* Space the fixed phone bottom bar (components/layout/mobile-bottom-nav)
+     takes from the bottom of the screen: 74px of bar, its round centre
+     button riding 12px above that, plus the iOS home-indicator inset. */
+  :root {
+    --mobile-nav-clearance: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+  }
+  /* The bar is fixed over the page, so anything the browser scrolls into
+     view (focus, scrollIntoView, anchor jumps) used to land flush with the
+     bottom edge — underneath it, where a tap hits the bar instead. Scroll
+     padding makes those scrolls stop above the bar. Phones only: the bar is
+     md:hidden. */
+  @media (width < 48rem) {
+    html:has([data-mobile-bottom-nav]) {
+      scroll-padding-bottom: var(--mobile-nav-clearance);
+    }
+  }
   body {
     @apply bg-background text-foreground;
     font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, sans-serif;
