@@ -5,6 +5,7 @@
 import { useRef, useState } from 'react';
 import { SignaturePad, type SigCanvasType } from '@/components/shared/signature-pad';
 import { Input } from '@/components/ui/input';
+import { formatUnitPrice } from '@/lib/proposal-pricing';
 import { Button } from '@/components/ui/button';
 import { Loader2, CheckCircle2, XCircle, Clock, Trash2, PenLine } from 'lucide-react';
 import type { EstimateLineItem, EstimateStatus } from '@/types';
@@ -117,7 +118,7 @@ export function PublicProposalView({ token, proposal, lineItems, client, company
                   <div>
                     <p className="text-sm text-gray-800">{li.description}</p>
                     <p className="text-xs text-gray-500">
-                      {Number(li.quantity) !== 1 ? `${Number(li.quantity)} × ${fmt(Number(li.unit_price))}` : fmt(Number(li.unit_price))}
+                      {Number(li.quantity) !== 1 ? `${Number(li.quantity)} × ${formatUnitPrice(Number(li.unit_price))}` : fmt(Number(li.unit_price))}
                       {li.frequency && li.frequency !== 'one_time' ? ` · ${li.frequency}` : ''}
                       {li.billing_mode === 'per_month' ? ' · billed monthly' : ''}
                     </p>
