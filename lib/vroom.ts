@@ -166,10 +166,11 @@ export function resolveJobDurationMinutes(
   return DURATION_FALLBACK_MINUTES;
 }
 
-// Calls our internal proxy at /api/optimize-route, which forwards to
-// OpenRouteService's optimization endpoint. The ORS API key stays
-// server-side. The payload format is identical to VROOM (vehicles + jobs);
-// the only ORS-specific tweak is the vehicle `profile` value.
+// Calls our internal proxy at /api/optimize-route. The payload format is
+// VROOM's (vehicles + jobs). The proxy asks the hosted VROOM service when the
+// server's ORS_API_KEY works there, and otherwise solves the same problem with
+// the built-in solver (lib/route-solver.ts) on Mapbox drive times — the answer
+// has the same shape either way. See lib/route-optimizer.ts.
 const PROXY_URL = '/api/optimize-route';
 const VROOM_PROFILE = 'driving-car';
 const PROXY_TIMEOUT_MS = 20_000;
