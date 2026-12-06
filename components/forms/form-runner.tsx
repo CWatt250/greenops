@@ -273,9 +273,9 @@ function SignatureField({
         <SignaturePad
           ref={sigRef}
           onEnd={handleEnd}
+          // CSS height, not the canvas attribute, so the pad keeps its size on phone screens
           canvasProps={{
-            className: 'w-full',
-            height: 140,
+            className: 'w-full h-[140px]',
             style: { touchAction: 'none' },
           }}
           backgroundColor="white"
