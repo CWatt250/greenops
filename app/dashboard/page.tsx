@@ -17,6 +17,7 @@ import { buttonVariants } from '@/components/ui/button';
 import { Plus, Download } from 'lucide-react';
 import { getDashboardWeather } from '@/lib/weather';
 import { formatCurrency } from '@/lib/utils';
+import { fetchRouteStopTimes, sortByClockTime, withShownTimes } from '@/lib/route-times';
 
 function toDateStr(d: Date) {
   const y = d.getFullYear();
@@ -97,11 +98,13 @@ export default async function DashboardPage() {
     requestsRes,
     complaintsRes,
     messagesRes,
+    todayStopTimes,
   ] = await Promise.all([
     supabase
       .from('jobs')
       .select(
         'id, title, status, scheduled_start, scheduled_end, ' +
+        'crew_id, scheduled_date, time_window_start, route_order, ' +
         'client:clients(id,name,service_address), ' +
         'crew:crews(id,name,color)'
       )
@@ -150,10 +153,20 @@ export default async function DashboardPage() {
       .eq('company_id', companyId ?? '')
       .order('created_at', { ascending: false })
       .limit(5),
+    // Stop times of today's dispatched routes (lib/route-times.ts).
+    fetchRouteStopTimes(supabase, { date: todayStr, companyId }),
   ]);
 
   // ── Today's run table ─────────────────────────────────────────────────────
-  const todaysJobs = ((todayJobsRes.data ?? []) as unknown as TodaysRunJob[]);
+  // A stop on a dispatched route shows the route's estimated arrival instead
+  // of its booked start; the list is then put back in time order.
+  const todaysJobs: TodaysRunJob[] = sortByClockTime(
+    withShownTimes(
+      (todayJobsRes.data ?? []) as unknown as Array<Omit<TodaysRunJob, 'shown_start' | 'shown_end' | 'on_route'>>,
+      todayStopTimes,
+    ),
+    (j) => j.shown_start,
+  );
   const todayCount = todaysJobs.length;
   const completedToday = todaysJobs.filter((j) => j.status === 'complete').length;
   const inProgressToday = todaysJobs.filter((j) => j.status === 'in_progress').length;

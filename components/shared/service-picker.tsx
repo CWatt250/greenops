@@ -11,13 +11,15 @@ import {
 } from '@/components/ui/command';
 import { Plus, Trash2, Clock, Search, Sparkles } from 'lucide-react';
 import { cn, formatCurrency } from '@/lib/utils';
+import { jobServiceMinutes } from '@/lib/vroom';
 import type { Service, JobService } from '@/types';
 
 /**
  * One editable service row in the picker. Mirrors the `job_services` columns —
  * `custom_name` is the editable display name (seeded from the catalog service,
- * or freeform for a one-off), `duration_minutes` × `quantity` feeds VROOM, and
- * `price` × `quantity` feeds the invoice total.
+ * or freeform for a one-off), `duration_minutes` feeds VROOM (multiplied by
+ * `quantity` only when the quantity is a count — see jobServiceMinutes in
+ * lib/vroom.ts), and `price` × `quantity` feeds the invoice total.
  */
 export interface ServiceDraft {
   id?: string;                       // set once persisted
@@ -27,6 +29,9 @@ export interface ServiceDraft {
   duration_minutes: number | null;
   price: number;
   notes?: string | null;
+  /** `services.unit` of the catalog service. Used only to plan time (a
+   *  per-sq-ft quantity is not a work multiplier); never persisted. */
+  unit?: string | null;
   _key: string;                      // local React key
 }
 
@@ -51,6 +56,7 @@ function draftFromService(svc: Service): ServiceDraft {
     duration_minutes: svc.estimated_duration_minutes ?? null,
     price: Number(svc.base_price ?? 0),
     notes: null,
+    unit: svc.unit ?? null,
     _key: makeKey(),
   };
 }
@@ -96,6 +102,7 @@ export function ServicePicker({ initialItems = [], onChange }: ServicePickerProp
       duration_minutes: s.duration_minutes ?? null,
       price: Number(s.price ?? 0),
       notes: s.notes ?? null,
+      unit: s.service?.unit ?? null,
       _key: s.id,
     }))
   );
@@ -106,7 +113,22 @@ export function ServicePicker({ initialItems = [], onChange }: ServicePickerProp
       .select('id, name, category, unit, base_price, estimated_duration_minutes, is_active')
       .eq('is_active', true)
       .order('name')
-      .then(({ data }) => setServices((data ?? []) as Service[]));
+      .then(({ data }) => {
+        const catalog = (data ?? []) as Service[];
+        setServices(catalog);
+        // Rows loaded without their catalog unit (template drafts) get it
+        // here, so the time total can tell a count from a measurement.
+        const unitById = new Map(catalog.map((svc) => [svc.id, svc.unit]));
+        setItems((prev) =>
+          prev.some((i) => i.service_id && i.unit == null && unitById.has(i.service_id))
+            ? prev.map((i) =>
+                i.service_id && i.unit == null
+                  ? { ...i, unit: unitById.get(i.service_id) ?? null }
+                  : i,
+              )
+            : prev,
+        );
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -143,10 +165,7 @@ export function ServicePicker({ initialItems = [], onChange }: ServicePickerProp
     return services.filter((s) => s.name.toLowerCase().includes(q));
   }, [services, query]);
 
-  const totalDuration = items.reduce(
-    (sum, i) => sum + (i.duration_minutes ?? 0) * (i.quantity || 0),
-    0,
-  );
+  const totalDuration = items.reduce((sum, i) => sum + jobServiceMinutes(i), 0);
   const totalPrice = items.reduce(
     (sum, i) => sum + i.price * (i.quantity || 0),
     0,

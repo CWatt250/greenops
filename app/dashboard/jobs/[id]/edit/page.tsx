@@ -40,7 +40,7 @@ export default async function EditJobPage({
     supabase.from('crews').select('*').eq('is_active', true).order('name'),
     supabase
       .from('job_services')
-      .select('*, service:services(name,category)')
+      .select('*, service:services(name,category,unit)')
       .eq('job_id', id)
       .order('sort_order')
       .order('created_at'),

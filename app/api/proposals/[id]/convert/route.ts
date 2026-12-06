@@ -11,9 +11,12 @@ import { materializeRecurringJob, defaultMaterializeHorizon } from '@/lib/recurr
  *   - Reads the proposal + line items
  *   - Inserts a `jobs` row with title, client, status='unscheduled', estimate_id back-pointer
  *   - Snapshots estimate_line_items → job_services (the services spine): name,
- *     quantity, per-unit price (from unit_price), and per-unit on-site duration
- *     (from the catalog service's estimated_duration_minutes). Fully editable
- *     afterward; never live-linked back to the proposal.
+ *     quantity, per-unit price (from unit_price), and on-site duration (from
+ *     the catalog service's estimated_duration_minutes). The quantity is the
+ *     proposal's BILLING quantity — square feet or linear feet for a measured
+ *     line — so the duration is multiplied by it only when it is a count; see
+ *     jobServiceMinutes() in lib/vroom.ts. Fully editable afterward; never
+ *     live-linked back to the proposal.
  *   - Marks the proposal as status='converted', sets converted_at + converted_by
  *
  * Recurring expansion (RRULE → 26 weekly jobs etc.) is intentionally NOT
@@ -100,9 +103,11 @@ export async function POST(
   const isRecurring = !!rruleStr;
 
   // Leave the job-row duration override NULL: the snapshotted job_services
-  // durations (× quantity) are the authoritative VROOM source, resolved at
-  // optimize-time. That keeps the spine editable — bump a service's duration on
-  // the job and the route timing follows, with no stale override on the row.
+  // durations are the authoritative VROOM source, resolved at optimize-time by
+  // resolveJobDurationMinutes() (a measured quantity such as 88,816 sq ft does
+  // not multiply the duration; a count such as 3 trees does). That keeps the
+  // spine editable — bump a service's duration on the job and the route timing
+  // follows, with no stale override on the row.
   const nowIso = new Date().toISOString();
   const { data: job, error: jobErr } = await supabase
     .from('jobs')
@@ -143,9 +148,12 @@ export async function POST(
         job_id: job.id,
         service_id: li.service_id,
         custom_name: li.description,
+        // Billing quantity, copied as-is so price × quantity still matches
+        // the proposal. It is NOT a work multiplier for a measured line.
         quantity: li.quantity,
         // Non-null always (migration 047): catalog default, else the global
         // 30-minute fallback — never a null that live-links at read time.
+        // For a line priced by area this is the time for the whole visit.
         duration_minutes: li.service?.estimated_duration_minutes ?? 30,
         price: li.unit_price,
         notes: li.notes ?? null,

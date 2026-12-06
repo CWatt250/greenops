@@ -6,6 +6,7 @@ import { ChevronRight, Wifi, WifiOff } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { cn } from '@/lib/utils';
+import { fetchRouteStopTimes, sortByClockTime, withShownTimes } from '@/lib/route-times';
 import type { JobStatus } from '@/types';
 
 export interface TodaysRunJob {
@@ -14,6 +15,16 @@ export interface TodaysRunJob {
   status: JobStatus;
   scheduled_start: string | null;
   scheduled_end: string | null;
+  crew_id?: string | null;
+  scheduled_date?: string | null;
+  time_window_start?: string | null;
+  route_order?: number | null;
+  /** The time shown in the Window column: the dispatched route's estimated
+   *  arrival and finish when the job is a stop on one, else the booked
+   *  start and end. Filled by withShownTimes() (lib/route-times.ts). */
+  shown_start: string | null;
+  shown_end: string | null;
+  on_route: boolean;
   client: { id: string; name: string; service_address: string } | null;
   crew: { id: string; name: string; color: string } | null;
 }
@@ -61,19 +72,33 @@ export function TodaysRunTable({ initialJobs, companyId, limit = 8 }: Props) {
 
   const loadJobs = useCallback(async () => {
     if (!companyId) return;
-    const { data } = await supabase
-      .from('jobs')
-      .select(
-        'id, title, status, scheduled_start, scheduled_end, ' +
-        'client:clients(id,name,service_address), ' +
-        'crew:crews(id,name,color)',
-      )
-      .eq('company_id', companyId)
-      .eq('scheduled_date', todayStr())
-      .not('status', 'eq', 'cancelled')
-      .order('scheduled_start', { nullsFirst: false });
+    const today = todayStr();
+    const [{ data }, stopTimes] = await Promise.all([
+      supabase
+        .from('jobs')
+        // Keep in step with the server seed in app/dashboard/page.tsx.
+        // crew_id, scheduled_date, time_window_start and route_order are
+        // what stopTimeForJob() checks a job against its route with.
+        .select(
+          'id, title, status, scheduled_start, scheduled_end, ' +
+          'crew_id, scheduled_date, time_window_start, route_order, ' +
+          'client:clients(id,name,service_address), ' +
+          'crew:crews(id,name,color)',
+        )
+        .eq('company_id', companyId)
+        .eq('scheduled_date', today)
+        .not('status', 'eq', 'cancelled')
+        .order('scheduled_start', { nullsFirst: false }),
+      fetchRouteStopTimes(supabase, { date: today, companyId }),
+    ]);
     if (data) {
-      setJobs((data as unknown) as TodaysRunJob[]);
+      // Dispatched stops take their route's estimated arrival, then the
+      // list is put back in time order.
+      const rows = withShownTimes(
+        (data as unknown) as Array<Omit<TodaysRunJob, 'shown_start' | 'shown_end' | 'on_route'>>,
+        stopTimes,
+      );
+      setJobs(sortByClockTime(rows, (j) => j.shown_start));
       setUpdatedAt(new Date());
     }
   }, [companyId, supabase]);
@@ -208,8 +233,11 @@ export function TodaysRunTable({ initialJobs, companyId, limit = 8 }: Props) {
                       <span className="text-muted-foreground italic">Unassigned</span>
                     )}
                   </td>
-                  <td className="px-3 py-3 text-[12px] text-muted-foreground tabular-nums">
-                    {fmtTime(job.scheduled_start)}–{fmtTime(job.scheduled_end)}
+                  <td
+                    className="px-3 py-3 text-[12px] text-muted-foreground tabular-nums"
+                    title={job.on_route ? 'Estimated arrival and finish on the dispatched route' : undefined}
+                  >
+                    {fmtTime(job.shown_start)}–{fmtTime(job.shown_end)}
                   </td>
                   <td className="px-3 py-3">
                     <StatusBadge status={job.status} type="job" />

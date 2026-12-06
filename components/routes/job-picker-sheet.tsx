@@ -40,6 +40,7 @@ export interface PickerJob {
     service: {
       estimated_duration_minutes: number | null;
       category: string | null;
+      unit: string | null;
     } | null;
   }>;
   line_items: Array<{
@@ -179,7 +180,7 @@ export function JobPickerSheet({
           job_services(
             duration_minutes,
             quantity,
-            service:services(estimated_duration_minutes, category)
+            service:services(estimated_duration_minutes, category, unit)
           ),
           line_items:job_line_items(
             service_id,

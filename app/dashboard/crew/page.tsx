@@ -17,6 +17,7 @@ import {
   MapPin, Clock, CheckCircle2, AlertCircle, Timer, Smartphone, WifiOff, Wifi,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { fetchRouteStopTimes, stopTimeForJob, type RouteStopTime } from '@/lib/route-times';
 import type { Job, Crew, ClockEvent, CrewLocation } from '@/types';
 import type { MapStop } from '@/components/routes/route-map';
 
@@ -48,6 +49,8 @@ const STALE_GPS_MS = 10 * 60_000;
 export default function DispatchPage() {
   const supabase = createClient();
   const [crewData, setCrewData] = useState<CrewWithJobs[]>([]);
+  // Stop times of today's dispatched routes, by job id (lib/route-times.ts).
+  const [stopTimes, setStopTimes] = useState<Map<string, RouteStopTime>>(new Map());
   const [companyId, setCompanyId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   // null until the first load lands — a render-time `new Date()` mismatches
@@ -78,7 +81,7 @@ export default function DispatchPage() {
     const today = localDateStr(new Date());
     const sinceIso = new Date(Date.now() - 60 * 60_000).toISOString();
 
-    const [crewsRes, jobsRes, clockRes, locsRes] = await Promise.all([
+    const [crewsRes, jobsRes, clockRes, locsRes, routeTimes] = await Promise.all([
       supabase
         .from('crews')
         .select('*')
@@ -103,6 +106,7 @@ export default function DispatchPage() {
         .eq('company_id', companyId)
         .gte('recorded_at', sinceIso)
         .order('recorded_at', { ascending: false }),
+      fetchRouteStopTimes(supabase, { date: today, companyId }),
     ]);
 
     const crews = (crewsRes.data ?? []) as Crew[];
@@ -136,7 +140,16 @@ export default function DispatchPage() {
     );
 
     const built: CrewWithJobs[] = crews.map((crew) => {
-      const todayJobs = jobs.filter((j) => j.crew_id === crew.id);
+      // Routed stops first, in the order the crew drives them (the order the
+      // crew's Today screen uses); the sort is stable, so jobs that are not
+      // on a route keep the order they had.
+      const todayJobs = jobs
+        .filter((j) => j.crew_id === crew.id)
+        .sort((a, b) => {
+          const ao = a.route_order ?? Infinity;
+          const bo = b.route_order ?? Infinity;
+          return ao === bo ? 0 : ao - bo;
+        });
       const clockedInCount = activeClockins.filter((e) =>
         todayJobs.some((j) => j.id === e.job_id),
       ).length;
@@ -148,6 +161,7 @@ export default function DispatchPage() {
       };
     });
 
+    setStopTimes(routeTimes);
     setCrewData(built);
     setLastRefresh(new Date());
     setLoading(false);
@@ -399,7 +413,11 @@ export default function DispatchPage() {
                 </p>
               ) : (
                 <div className="divide-y">
-                  {crew.todayJobs.map((job) => (
+                  {crew.todayJobs.map((job) => {
+                    // A dispatched stop shows the route's estimated arrival;
+                    // any other job shows its booked start.
+                    const shown = stopTimeForJob(job, stopTimes);
+                    return (
                     <Link
                       key={job.id}
                       href={`/dashboard/jobs/${job.id}`}
@@ -417,15 +435,19 @@ export default function DispatchPage() {
                         )}
                       </div>
                       <div className="shrink-0 flex items-center gap-2">
-                        {job.scheduled_start && (
-                          <span className="text-xs text-muted-foreground tabular-nums">
-                            {(job.scheduled_start as string).slice(0, 5)}
+                        {shown.start && (
+                          <span
+                            className="text-xs text-muted-foreground tabular-nums"
+                            title={shown.fromRoute ? 'Estimated arrival on the dispatched route' : undefined}
+                          >
+                            {shown.start.slice(0, 5)}
                           </span>
                         )}
                         <StatusBadge status={job.status} type="job" />
                       </div>
                     </Link>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

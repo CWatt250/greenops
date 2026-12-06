@@ -13,6 +13,7 @@ import { enqueue } from '@/lib/offline-queue';
 import { IssueFlagSheet } from '@/components/crew/issue-flag-sheet';
 import { JobChemicalsSection } from '@/components/chemicals/job-chemicals-section';
 import { distanceMeters } from '@/lib/geo';
+import { fetchRouteStopTimes, stopTimeForJob, type RouteStopTime } from '@/lib/route-times';
 import { JobFormsSection } from '@/components/forms/job-forms-section';
 import {
   MapPin, Clock, ChevronLeft, Navigation, LogIn, LogOut,
@@ -47,6 +48,7 @@ export default function CrewJobDetailPage() {
   const [job, setJob] = useState<JobDetail | null>(null);
   const [lineItems, setLineItems] = useState<LineItemWithService[]>([]);
   const [clockEvents, setClockEvents] = useState<ClockEvent[]>([]);
+  const [stopTimes, setStopTimes] = useState<Map<string, RouteStopTime> | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
   const [companyId, setCompanyId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -89,7 +91,7 @@ export default function CrewJobDetailPage() {
   }, []);
 
   const loadAll = useCallback(async () => {
-    const [jobRes, lineRes, clockRes] = await Promise.all([
+    const [jobRes, lineRes, clockRes, routeTimes] = await Promise.all([
       supabase
         .from('jobs')
         .select('*, client:clients(id,name,service_address,phone,latitude,longitude), crew:crews(name,color)')
@@ -105,9 +107,12 @@ export default function CrewJobDetailPage() {
         .select('*')
         .eq('job_id', id)
         .order('created_at'),
+      // The job's stop time on its dispatched route, if it is on one.
+      fetchRouteStopTimes(supabase, { jobId: id }),
     ]);
 
     if (jobRes.data) {
+      setStopTimes(routeTimes);
       setJob(jobRes.data as JobDetail);
       setCompanyId((jobRes.data as JobDetail).company_id);
     }
@@ -298,6 +303,9 @@ export default function CrewJobDetailPage() {
   }
 
   const grandTotal = lineItems.reduce((s, li) => s + (li.total ?? 0), 0);
+  // Same time the Today card shows: the dispatched route's estimated arrival
+  // when the job is on one, else the booked start.
+  const shownTime = stopTimeForJob(job, stopTimes);
 
   return (
     <div className="space-y-5 pb-10">
@@ -542,12 +550,12 @@ export default function CrewJobDetailPage() {
           </>
         )}
 
-        {job.scheduled_start && (
+        {shownTime.start && (
           <div className="flex items-center gap-2.5">
             <Clock className="h-4 w-4 text-muted-foreground shrink-0" />
             <p className="text-sm">
-              {(job.scheduled_start as string).slice(0, 5)}
-              {job.scheduled_end && ` – ${(job.scheduled_end as string).slice(0, 5)}`}
+              {shownTime.start.slice(0, 5)}
+              {shownTime.end && ` – ${shownTime.end.slice(0, 5)}`}
             </p>
           </div>
         )}

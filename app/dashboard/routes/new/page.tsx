@@ -29,6 +29,7 @@ import {
   timeOfDayToEpochSeconds,
   type VroomStop,
 } from '@/lib/vroom';
+import { computeStopArrivals } from '@/lib/route-times';
 import { getWeatherForRoute } from '@/lib/weather';
 import { toast } from 'sonner';
 import { Loader2, Save, Send, MapPin, Sparkles, ListChecks } from 'lucide-react';
@@ -74,6 +75,7 @@ type JobWithClient = {
     service: {
       estimated_duration_minutes?: number | null;
       category?: string | null;
+      unit?: string | null;
       skill_id?: number | null;
       restricted?: boolean | null;
       name?: string | null;
@@ -464,7 +466,7 @@ export default function RouteBuilderPage() {
         'id, title, status, crew_id, scheduled_date, scheduled_start, scheduled_end, ' +
         'estimated_duration_minutes, time_window_start, time_window_end, ' +
         'client:clients(id,name,service_address,latitude,longitude), ' +
-        'job_services(duration_minutes,quantity,service:services(estimated_duration_minutes,category,skill_id,restricted,name)), ' +
+        'job_services(duration_minutes,quantity,service:services(estimated_duration_minutes,category,unit,skill_id,restricted,name)), ' +
         'line_items:job_line_items(service:services(estimated_duration_minutes,category))';
       const [assignedRes, unassignedRes] = await Promise.all([
         supabase
@@ -1130,6 +1132,18 @@ export default function RouteBuilderPage() {
         return null;
       }
 
+      // Estimated arrival at each stop, in the order being saved. The crew's
+      // Today screen and the office boards show this once the route is
+      // dispatched, so the times follow the stop order; the job's booked
+      // scheduled_start and the customer's time window are left alone.
+      const arrivals = computeStopArrivals(
+        ordered.map((s) => ({
+          drive_minutes_from_prev: s.drive_minutes_from_prev,
+          estimated_duration_minutes: s.estimated_duration_minutes,
+          time_window_start: s.job?.time_window_start,
+        })),
+      );
+
       const stopInserts = ordered.map((s, i) => ({
         route_id: route.id,
         job_id: s.job_id,
@@ -1138,6 +1152,7 @@ export default function RouteBuilderPage() {
         lat: s.job_id ? null : s.lat,
         lng: s.job_id ? null : s.lng,
         stop_order: i + 1,
+        estimated_arrival: arrivals[i],
         estimated_duration_minutes: s.estimated_duration_minutes,
         drive_minutes_from_prev: Math.round(s.drive_minutes_from_prev),
         drive_distance_miles: s.drive_distance_miles,
