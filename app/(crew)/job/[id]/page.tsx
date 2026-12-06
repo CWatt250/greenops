@@ -494,6 +494,14 @@ export default function CrewJobDetailPage() {
               clientId={job.client?.id ?? null}
               companyId={companyId}
               userId={userId}
+              // The form is saved inside the section; record it here too so
+              // the pre-job gate above (banner + Clock In) lifts right away
+              // instead of on the next reload.
+              onSubmitted={(templateId) =>
+                setSubmittedPreJobIds((prev) =>
+                  prev.includes(templateId) ? prev : [...prev, templateId],
+                )
+              }
             />
           </div>
         )}

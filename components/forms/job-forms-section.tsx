@@ -18,6 +18,9 @@ interface Props {
   clientId: string | null;
   companyId: string;
   userId: string;
+  /** Called with the template id once a form has been saved, so the host
+   *  page can update anything that depends on it (e.g. pre-job gating). */
+  onSubmitted?: (templateId: string) => void;
 }
 
 const TRIGGER_LABELS: Record<FormTrigger, string> = {
@@ -27,7 +30,7 @@ const TRIGGER_LABELS: Record<FormTrigger, string> = {
   customer_signoff: 'Customer sign-off',
 };
 
-export function JobFormsSection({ jobId, clientId, companyId, userId }: Props) {
+export function JobFormsSection({ jobId, clientId, companyId, userId, onSubmitted }: Props) {
   const supabase = createClient();
   const [templates, setTemplates] = useState<FormTemplate[]>([]);
   const [submissions, setSubmissions] = useState<SubmissionRow[]>([]);
@@ -159,7 +162,10 @@ export function JobFormsSection({ jobId, clientId, companyId, userId }: Props) {
           userId={userId}
           jobId={jobId}
           clientId={clientId}
-          onSubmitted={load}
+          onSubmitted={() => {
+            onSubmitted?.(running.id);
+            load();
+          }}
         />
       )}
     </div>
